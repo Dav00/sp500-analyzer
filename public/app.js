@@ -65,6 +65,7 @@ async function loadRanking(force = false) {
 }
 
 function renderRanking(ranking) {
+  window._rankData = ranking;
   const buys = ranking.filter(r => r.advice.includes("COMPRAR")).length;
   const sells = ranking.filter(r => r.advice.includes("VENDER")).length;
   const avg = ranking.reduce((s, r) => s + r.score, 0) / (ranking.length || 1);
@@ -73,11 +74,48 @@ function renderRanking(ranking) {
     <div class="card"><div class="kpi-label">Señales de compra</div><div class="kpi-value pos">${buys}</div></div>
     <div class="card"><div class="kpi-label">Señales de venta</div><div class="kpi-value neg">${sells}</div></div>
     <div class="card"><div class="kpi-label">Puntuación media del mercado</div><div class="kpi-value">${avg.toFixed(1)}</div></div>`;
+  // poblar selector de sectores (una vez)
+  const sel = $("rk-sector");
+  if (sel.options.length <= 1) {
+    const sectors = [...new Set(ranking.map(r => r.sector).filter(Boolean))].sort();
+    for (const s of sectors) sel.innerHTML += `<option value="${s}">${s}</option>`;
+  }
+  renderRankingRows();
+}
 
-  $("rank-tbody").innerHTML = ranking.map((r, i) => `
+function renderRankingRows() {
+  const ranking = window._rankData || [];
+  const sector = $("rk-sector").value;
+  const profile = $("rk-profile").value;
+  const q = $("rk-search").value.trim().toLowerCase();
+  const filtered = ranking.filter(r => {
+    if (sector && r.sector !== sector) return false;
+    if (profile) {
+      const b = r.beta;
+      if (b == null) return false;
+      if (profile === "def" && b >= 0.85) return false;
+      if (profile === "semi" && (b < 0.85 || b >= 1)) return false;
+      if (profile === "neu" && (b < 1 || b >= 1.15)) return false;
+      if (profile === "cyc" && (b < 1.15 || b >= 1.4)) return false;
+      if (profile === "agr" && b <= 1.4) return false;
+    }
+    if (q && !r.ticker.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const st = $("rank-status");
+  if (!st.dataset.base) st.dataset.base = st.textContent;
+  st.textContent = `${st.dataset.base} · mostrando ${filtered.length} de ${ranking.length}`;
+
+  $("rank-tbody").innerHTML = filtered.map(r => {
+    const i = ranking.indexOf(r);
+    return `
     <tr>
       <td>${i + 1}</td>
-      <td>${r.domain ? `<img class="td-logo" src="https://www.google.com/s2/favicons?domain=${r.domain}&sz=32" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://icons.duckduckgo.com/ip3/${r.domain}.ico'}else{this.style.display='none'}">` : ""}<b>${r.ticker}</b> <span class="muted">${r.name}</span></td>      <td class="num">$${fmtNum(r.price)}</td>
+      <td>${r.domain ? `<img class="td-logo" src="https://www.google.com/s2/favicons?domain=${r.domain}&sz=32" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://icons.duckduckgo.com/ip3/${r.domain}.ico'}else{this.style.display='none'}">` : ""}<b>${r.ticker}</b> <span class="muted">${r.name}</span></td>
+      <td><span class="muted">${r.sector ?? "—"}</span></td>
+      <td class="num" style="color:${r.beta == null ? "inherit" : r.beta > 1.15 ? "var(--red)" : r.beta < 0.85 ? "var(--green)" : "var(--yellow)"}" title="${r.profileLabel || ""}">${r.beta ?? "—"}</td>
+      <td class="num">$${fmtNum(r.price)}</td>
       <td>
         <div style="display:flex;gap:8px;align-items:center">
           <b>${r.score.toFixed(1)}</b>
@@ -90,8 +128,12 @@ function renderRanking(ranking) {
       <td class="num ${cls(r.ret12m)}">${fmtPct(r.ret12m)}</td>
       <td class="num">${r.vol ?? "—"}%</td>
       <td><button class="btn" onclick="goAnalyze('${r.ticker}')">🔍</button></td>
-    </tr>`).join("");
+    </tr>`;
+  }).join("") || `<tr><td colspan="12" class="muted" style="text-align:center;padding:20px">Sin resultados con estos filtros</td></tr>`;
 }
+
+["rk-sector", "rk-profile"].forEach(idc => $(idc).addEventListener("change", renderRankingRows));
+$("rk-search").addEventListener("input", renderRankingRows);
 
 $("btn-rank-refresh").addEventListener("click", () => loadRanking(true));
 

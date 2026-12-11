@@ -5,7 +5,7 @@ import { getHistory, getFundamentals } from "./lib/data.js";
 import { analyzeSeries } from "./lib/analysis.js";
 import { profileAnalysis, scenarioText } from "./lib/profile.js";
 import { backtest } from "./lib/backtest.js";
-import { TICKERS, NAMES, BENCHMARK, UNIVERSE } from "./lib/universe.js";
+import { TICKERS, NAMES, SECTORS, BENCHMARK, UNIVERSE } from "./lib/universe.js";
 import { DOMAINS } from "./lib/domains.js";
 
 const logoUrl = t => DOMAINS[t] ? `https://www.google.com/s2/favicons?domain=${DOMAINS[t]}&sz=64` : null;
@@ -126,6 +126,7 @@ app.get("/api/ranking", async (req, res) => {
     if (cached) return res.json(cached);
 
     const tickers = TICKERS;
+    const spy = await getHistory(BENCHMARK.ticker, "2y");
     const results = [];
     const CONC = 6;
     let idx = 0;
@@ -136,10 +137,21 @@ app.get("/api/ranking", async (req, res) => {
           const h = await getHistory(t, "2y");
           if (!h || h.closes.length < 260) continue;
           const a = analyzeSeries(h.closes, h.highs, h.lows, h.volumes);
+          // perfil defensivo (beta real vs SPY) para filtrar por sector/perfil
+          let beta = null, profileLabel = null;
+          if (spy && spy.closes.length > 100) {
+            try {
+              const p = profileAnalysis(h, spy);
+              if (p) { beta = p.beta; profileLabel = p.label; }
+            } catch { }
+          }
           results.push({
             ticker: t,
             name: NAMES[t] || t,
             domain: DOMAINS[t] || null,
+            sector: SECTORS[t] || null,
+            beta: beta != null ? Math.round(beta * 100) / 100 : null,
+            profileLabel,
             price: Math.round(a.price * 100) / 100,
             score: a.score,
             advice: a.advice,
@@ -201,6 +213,7 @@ app.get("/api/swing", async (req, res) => {
     if (cached) return res.json(cached);
 
     const { swingSetup } = await import("./lib/swing.js");
+    const spy = await getHistory(BENCHMARK.ticker, "2y");
     const results = [];
     let idx = 0;
     const CONC = 8;
@@ -212,10 +225,21 @@ app.get("/api/swing", async (req, res) => {
           if (!h || h.closes.length < 270) continue;
           const s = swingSetup(h.closes, h.highs, h.lows, h.volumes);
           if (!s) continue;
+          // perfil defensivo (beta real vs SPY) para el filtro por sectores/perfiles
+          let beta = null, profileLabel = null;
+          if (spy && spy.closes.length > 100) {
+            try {
+              const p = profileAnalysis(h, spy);
+              if (p) { beta = p.beta; profileLabel = p.label; }
+            } catch { }
+          }
           results.push({
             ticker: t,
             name: NAMES[t] || t,
             domain: DOMAINS[t] || null,
+            sector: SECTORS[t] || null,
+            beta: beta != null ? Math.round(beta * 100) / 100 : null,
+            profileLabel,
             ...s,
             price: Math.round(s.price * 100) / 100,
             stop: Math.round(s.stop * 100) / 100,
