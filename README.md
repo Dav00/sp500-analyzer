@@ -10,6 +10,15 @@ npm.cmd install      # solo la primera vez
 npm.cmd start        # → http://localhost:3000
 ```
 
+## Variables de entorno
+
+- `FINNHUB_API_KEY` (opcional): Yahoo bloquea el endpoint de fundamentales
+  (`quoteSummary`, del que salen los **precios objetivo de analistas**) cuando se
+  consulta desde IPs de datacenter como las de Render. Si se define esta clave
+  (gratis en [finnhub.io](https://finnhub.io)), el servidor usa Finnhub como
+  respaldo para P/E, capitalización, dividendo, deuda y precios objetivo.
+  En Render: *Environment → Add Environment Variable* → `FINNHUB_API_KEY`.
+
 ## Qué incluye
 
 ### 🏆 Ranking (497 valores)
@@ -52,7 +61,7 @@ sp500-analyzer/
 │   ├── swing.js            # setup de swing (corto plazo)
 │   ├── swingBacktest.js    # backtest específico del setup de swing
 │   ├── backtest.js         # backtest walk-forward mensual
-│   ├── data.js             # Yahoo Finance (cookie+crumb) + fallback Stooq
+│   ├── data.js             # Yahoo Finance (cookie+crumb) + fallback Stooq y Finnhub
 │   ├── parse-sp500.mjs     # util: genera universe.js desde Wikipedia
 │   └── fetch-domains.mjs   # util: genera domains.js
 └── public/                 # dashboard oscuro con Chart.js

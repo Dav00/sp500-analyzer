@@ -110,7 +110,7 @@ function renderRankingRows() {
   $("rank-tbody").innerHTML = filtered.map(r => {
     const i = ranking.indexOf(r);
     return`
-    <tr>
+    <tr class="row-click" onclick="goAnalyze('${r.ticker}')" title="Ver análisis de ${r.ticker}">
       <td>${i + 1}</td>
       <td>${r.domain ?`<img class="td-logo" src="https://www.google.com/s2/favicons?domain=${r.domain}&sz=32" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://icons.duckduckgo.com/ip3/${r.domain}.ico'}else{this.style.display='none'}">` :""}<b>${r.ticker}</b> <span class="muted">${r.name}</span></td>
       <td><span class="muted">${r.sector ??"—"}</span></td>
@@ -127,7 +127,7 @@ function renderRankingRows() {
       <td class="num ${cls(r.ret3m)}">${fmtPct(r.ret3m)}</td>
       <td class="num ${cls(r.ret12m)}">${fmtPct(r.ret12m)}</td>
       <td class="num">${r.vol ??"—"}%</td>
-      <td><button class="btn" onclick="goAnalyze('${r.ticker}')"></button></td>
+      <td><button class="btn row-go" title="Analizar ${r.ticker}" aria-label="Analizar ${r.ticker}" onclick="event.stopPropagation();goAnalyze('${r.ticker}')">&#8594;</button></td>
     </tr>`;
   }).join("") ||`<tr><td colspan="12" class="muted" style="text-align:center;padding:20px">Sin resultados con estos filtros</td></tr>`;
 }

@@ -77,6 +77,10 @@ th {
   position: sticky; top: 58px; background: var(--panel); z-index: 5;
 }
 tbody tr:hover { background: var(--panel2); }
+tr.row-click { cursor: pointer; }
+tr.row-click:hover td:first-child { border-left: 2px solid var(--accent, #4f8ef7); }
+.row-go { min-width: 34px; font-size: 16px; line-height: 1; color: var(--muted); transition: color .15s, transform .15s; }
+tr.row-click:hover .row-go { color: var(--accent, #4f8ef7); transform: translateX(2px); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .badge {
