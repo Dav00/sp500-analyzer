@@ -1,0 +1,338 @@
+import express from "express";
+import path from "path";
+import { fileURLToPath } from "url";
+import { getHistory, getFundamentals } from "./lib/data.js";
+import { analyzeSeries } from "./lib/analysis.js";
+import { profileAnalysis, scenarioText } from "./lib/profile.js";
+import { backtest } from "./lib/backtest.js";
+import { TICKERS, NAMES, BENCHMARK, UNIVERSE } from "./lib/universe.js";
+import { DOMAINS } from "./lib/domains.js";
+
+const logoUrl = t => DOMAINS[t] ? `https://www.google.com/s2/favicons?domain=${DOMAINS[t]}&sz=64` : null;
+const consensusLabel = mean => {
+  if (mean == null) return null;
+  if (mean <= 1.8) return "Compra fuerte";
+  if (mean <= 2.5) return "Compra";
+  if (mean <= 3.2) return "Neutral";
+  if (mean <= 4) return "Venta";
+  return "Venta fuerte";
+};
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+app.use(express.static(path.join(__dirname, "public")));
+
+// ============ Cache en memoria (1 hora) ============
+const cache = new Map();
+const TTL = 60 * 60 * 1000;
+const getCache = k => {
+  const e = cache.get(k);
+  if (e && Date.now() - e.t < TTL) return e.v;
+  return null;
+};
+const setCache = (k, v) => cache.set(k, { t: Date.now(), v });
+
+const mapWithPct = (arr, dates, decimals = 2) => arr.map((v, i) => ({
+  date: dates[i],
+  value: v == null ? null : Math.round(v * 10 ** decimals) / 10 ** decimals
+}));
+
+// ============ API ============
+
+// Universo disponible
+app.get("/api/universe", (req, res) => {
+  res.json({ universe: UNIVERSE, benchmark: BENCHMARK });
+});
+
+// Analisis completo de una accion
+app.get("/api/analysis/:ticker", async (req, res) => {
+  try {
+    const ticker = req.params.ticker.toUpperCase();
+    const key = `analysis:${ticker}`;
+    const cached = getCache(key);
+    if (cached) return res.json(cached);
+
+    const hist = await getHistory(ticker, "10y");
+    if (!hist || hist.closes.length < 260) return res.status(404).json({ error: `Datos insuficientes para ${ticker}` });
+
+    const analysis = analyzeSeries(hist.closes, hist.highs, hist.lows, hist.volumes);
+    const fund = await getFundamentals(ticker);
+
+    // Perfil defensivo: beta real vs SPY + texto de escenarios futuros
+    let profileData = null;
+    try {
+      const spyHist = await getHistory(BENCHMARK.ticker, "2y");
+      if (spyHist && spyHist.closes.length > 100) {
+        profileData = profileAnalysis(hist, spyHist);
+        if (profileData) {
+          profileData.scenarios = scenarioText(profileData, analysis.indicators, fund, analysis.name || NAMES[ticker] || ticker);
+        }
+      }
+    } catch { /* el perfil es opcional */ }
+
+    // Puntuacion de valoracion fundamental (P/E relativo al SP500 ~22)
+    let fundamental = null;
+    if (fund?.trailingPE) {
+      const pe = fund.trailingPE;
+      const peScore = Math.max(-100, Math.min(100, (22 - pe) / 22 * 100));
+      fundamental = { ...fund, score: Math.round(peScore), note: pe < 15 ? "Barato vs mercado" : pe > 35 ? "Cara vs mercado" : "En linea con el mercado" };
+    }
+
+    const dates = hist.dates.slice(-750);
+    const result = {
+      ticker,
+      name: NAMES[ticker] || ticker,
+      date: dates[dates.length - 1],
+      ...analysis,
+      fundamentals: fundamental,
+      profile: profileData,
+      logo: logoUrl(ticker) || `https://placehold.co/64x64/1a2135/8a93a8?text=${encodeURIComponent(ticker.slice(0, 2))}`,
+      targets: fundamental ? {
+        mean: fundamental.targetMean,
+        high: fundamental.targetHigh,
+        low: fundamental.targetLow,
+        analysts: fundamental.analysts,
+        upside: fundamental.targetMean ? fundamental.targetMean / analysis.price - 1 : null,
+        consensus: consensusLabel(fundamental.recommendationMean),
+        consensusMean: fundamental.recommendationMean
+      } : null,
+      chart: {
+        dates,
+        price: mapWithPct(hist.closes.slice(-750), dates),
+        sma50: mapWithPct(analysis.series.sma50, dates),
+        sma200: mapWithPct(analysis.series.sma200, dates),
+        bollUpper: mapWithPct(analysis.series.bollUpper, dates),
+        bollLower: mapWithPct(analysis.series.bollLower, dates),
+        rsi: mapWithPct(analysis.series.rsi, dates),
+        macdHist: mapWithPct(analysis.series.macdHist, dates),
+        macdLine: mapWithPct(analysis.series.macdLine, dates),
+        macdSignal: mapWithPct(analysis.series.macdSignal, dates),
+        volumes: mapWithPct(analysis.series.volumes, dates, 0)
+      }
+    };
+    delete result.series;
+    setCache(key, result);
+    res.json(result);
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+// Ranking del universo (limita la concurrencia para no saturar)
+app.get("/api/ranking", async (req, res) => {
+  try {
+    const key = "ranking";
+    const cached = getCache(key);
+    if (cached) return res.json(cached);
+
+    const tickers = TICKERS;
+    const results = [];
+    const CONC = 6;
+    let idx = 0;
+    async function worker() {
+      while (idx < tickers.length) {
+        const t = tickers[idx++];
+        try {
+          const h = await getHistory(t, "2y");
+          if (!h || h.closes.length < 260) continue;
+          const a = analyzeSeries(h.closes, h.highs, h.lows, h.volumes);
+          results.push({
+            ticker: t,
+            name: NAMES[t] || t,
+            domain: DOMAINS[t] || null,
+            price: Math.round(a.price * 100) / 100,
+            score: a.score,
+            advice: a.advice,
+            confidence: a.confidence,
+            rsi: a.indicators.rsi != null ? Math.round(a.indicators.rsi * 10) / 10 : null,
+            ret3m: a.indicators.ret3m != null ? Math.round(a.indicators.ret3m * 1000) / 10 : null,
+            ret12m: a.indicators.ret12m != null ? Math.round(a.indicators.ret12m * 1000) / 10 : null,
+            vol: a.indicators.annVol != null ? Math.round(a.indicators.annVol * 1000) / 10 : null
+          });
+        } catch { /* salta la que falle */ }
+      }
+    }
+    await Promise.all(Array.from({ length: CONC }, worker));
+    results.sort((a, b) => b.score - a.score);
+    const out = { generated: new Date().toISOString(), count: results.length, ranking: results };
+    setCache(key, out);
+    res.json(out);
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+// Backtesting de la estrategia multi-metodo vs SPY
+app.get("/api/backtest", async (req, res) => {
+  try {
+    const years = Math.min(10, Math.max(2, parseInt(req.query.years) || 8));
+    const topN = Math.min(10, Math.max(1, parseInt(req.query.topn) || 5));
+    const universeSize = Math.min(80, Math.max(10, parseInt(req.query.universe) || 40));
+    const costPct = Math.min(0.01, Math.max(0, parseFloat(req.query.cost) || 0.001));
+    const buffer = Math.min(5, Math.max(1, parseInt(req.query.buffer) || 3));
+    const useMom121 = req.query.mom121 === "1";
+    const maxPE = req.query.maxpe ? Math.min(200, Math.max(3, parseFloat(req.query.maxpe))) : null;
+    const volTarget = req.query.voltarget ? Math.min(0.4, Math.max(0.05, parseFloat(req.query.voltarget))) : null;
+    const key = `backtest:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}:${volTarget ?? "x"}`;
+    const cached = getCache(key);
+    if (cached) return res.json(cached);
+
+    const rankingCache = getCache("ranking");
+    const { histories, fundamentals } = await loadUniverseHistories(universeSize, rankingCache);
+
+    const bench = await getHistory(BENCHMARK.ticker, "12y");
+    if (!bench || bench.closes.length < 300) throw new Error("No se pudieron obtener datos del benchmark SPY");
+
+    const result = await backtest(histories, bench, { topN, years, costPct, buffer, useMom121, maxPE, volTarget, fundamentals });
+    result.universeUsed = Object.keys(histories).length;
+    setCache(key, result);
+    res.json(result);
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+// Setups de corto plazo (swing): pantalla de probabilidades para 2-6 semanas
+app.get("/api/swing", async (req, res) => {
+  try {
+    const key = "swing";
+    const cached = getCache(key);
+    if (cached) return res.json(cached);
+
+    const { swingSetup } = await import("./lib/swing.js");
+    const results = [];
+    let idx = 0;
+    const CONC = 8;
+    async function worker() {
+      while (idx < TICKERS.length) {
+        const t = TICKERS[idx++];
+        try {
+          const h = await getHistory(t, "2y");
+          if (!h || h.closes.length < 270) continue;
+          const s = swingSetup(h.closes, h.highs, h.lows, h.volumes);
+          if (!s) continue;
+          results.push({
+            ticker: t,
+            name: NAMES[t] || t,
+            domain: DOMAINS[t] || null,
+            ...s,
+            price: Math.round(s.price * 100) / 100,
+            stop: Math.round(s.stop * 100) / 100,
+            target: Math.round(s.target * 100) / 100,
+            rr: Math.round(s.rr * 100) / 100
+          });
+        } catch { }
+      }
+    }
+    await Promise.all(Array.from({ length: CONC }, worker));
+    results.sort((a, b) => b.score - a.score);
+    const buys = results.filter(r => r.setup.includes("COMPRA")).length;
+    const out = {
+      generated: new Date().toISOString(),
+      count: results.length,
+      buys,
+      top: results.slice(0, 40)
+    };
+    setCache(key, out);
+    res.json(out);
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+// Backtest especifico de la estrategia de swing (2-6 semanas)
+app.get("/api/swing-backtest", async (req, res) => {
+  try {
+    const threshold = Math.min(95, Math.max(40, parseInt(req.query.threshold) || 70));
+    const years = Math.min(15, Math.max(2, parseInt(req.query.years) || 10));
+    const universeSize = Math.min(503, Math.max(10, parseInt(req.query.universe) || 503));
+    const costPct = Math.min(0.01, Math.max(0, parseFloat(req.query.cost) || 0.001));
+    const regimeFilter = req.query.regime === "1";
+    const key = `swingbt:${threshold}:${years}:${universeSize}:${costPct}:${regimeFilter ? 1 : 0}`;
+    const cached = getCache(key);
+    if (cached) return res.json(cached);
+
+    const rankingCache = getCache("ranking");
+    const { histories } = await loadUniverseHistories(universeSize, rankingCache);
+    const bench = await getHistory(BENCHMARK.ticker, "15y");
+    const { swingBacktest } = await import("./lib/swingBacktest.js");
+    const result = swingBacktest(histories, bench, { threshold, years, costPct, regimeFilter });
+    result.universeUsed = Object.keys(histories).length;
+    setCache(key, result);
+    res.json(result);
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+// Optimizador: barre el numero de acciones (topN) y compara metricas.
+// Reutiliza el historial descargado para no volver a pedirlo.
+const histCache = new Map(); // clave universo -> { h: historiales, t: timestamp }
+const HIST_TTL = 30 * 60 * 1000;
+
+async function loadUniverseHistories(universeSize, rankingCache) {
+  let universe = TICKERS.slice(0, universeSize);
+  if (rankingCache) universe = rankingCache.ranking.slice(0, universeSize).map(r => r.ticker);
+  const ck = `hist:${universeSize}:${universe[0]}`;
+  const c = histCache.get(ck);
+  if (c && Date.now() - c.t < HIST_TTL) return { histories: c.h, universe: c.u, fundamentals: c.f };
+  const histories = {}, fundamentals = {};
+  let idx = 0;
+  const CONC = 6;
+  async function worker() {
+    while (idx < universe.length) {
+      const t = universe[idx++];
+      try {
+        const h = await getHistory(t, "12y");
+        if (h && h.closes.length > 300) {
+          histories[t] = h;
+          const f = await getFundamentals(t);
+          if (f) fundamentals[t] = f;
+        }
+      } catch { }
+    }
+  }
+  await Promise.all(Array.from({ length: CONC }, worker));
+  histCache.set(ck, { h: histories, u: universe, f: fundamentals, t: Date.now() });
+  return { histories, universe, fundamentals };
+}
+
+app.get("/api/backtest-optimize", async (req, res) => {
+  try {
+    const years = Math.min(10, Math.max(2, parseInt(req.query.years) || 8));
+    const universeSize = Math.min(80, Math.max(10, parseInt(req.query.universe) || 40));
+    const useMom121 = req.query.mom121 === "1";
+    const maxPE = req.query.maxpe ? Math.min(200, Math.max(3, parseFloat(req.query.maxpe))) : null;
+    const key = `optimize:${years}:${universeSize}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}`;
+    const cached = getCache(key);
+    if (cached) return res.json(cached);
+
+    const rankingCache = getCache("ranking");
+    const { histories, fundamentals } = await loadUniverseHistories(universeSize, rankingCache);
+    const bench = await getHistory(BENCHMARK.ticker, "12y");
+    if (!bench || bench.closes.length < 300) throw new Error("No se pudieron obtener datos del benchmark SPY");
+
+    const sweep = [];
+    for (let topN = 2; topN <= 10; topN++) {
+      const r = await backtest(histories, bench, { topN, years, costPct: 0.001, buffer: 3, useMom121, maxPE, fundamentals });
+      sweep.push({
+        topN,
+        cagr: r.stats.strategy.cagr,
+        sharpe: r.stats.strategy.sharpe,
+        maxDD: r.stats.strategy.maxDD,
+        vol: r.stats.strategy.vol,
+        ret: r.stats.strategy.totalReturn,
+        rebalances: r.stats.rebalances,
+        benchCagr: r.stats.benchmark.cagr
+      });
+    }
+    const out = { generated: new Date().toISOString(), universeSize, years, useMom121, maxPE, sweep };
+    setCache(key, out);
+    res.json(out);
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`SP500 Analyzer en http://localhost:${PORT}`));
