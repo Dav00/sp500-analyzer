@@ -186,7 +186,11 @@ app.get("/api/backtest", async (req, res) => {
     const maxPE = req.query.maxpe ? Math.min(200, Math.max(3, parseFloat(req.query.maxpe))) : null;
     const volTarget = req.query.voltarget ? Math.min(0.4, Math.max(0.05, parseFloat(req.query.voltarget))) : null;
     const useEbitda = req.query.ebitda === "1";
-    const key = `backtest:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}:${volTarget ?? "x"}:${useEbitda ? 1 : 0}`;
+    // Objetivo de volatilidad de la PROPIA cartera (default 35%): ajusta la
+    // exposicion diariamente para contener el drawdown sin sacrificar el alpha.
+    const portVolTarget = req.query.portvolt != null && req.query.portvolt !== ""
+      ? Math.min(0.6, Math.max(0.1, parseFloat(req.query.portvolt))) : 0.35;
+    const key = `backtest:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}:${volTarget ?? "x"}:${useEbitda ? 1 : 0}:${portVolTarget ?? "x"}`;
     const cached = getCache(key);
     if (cached) return res.json(cached);
 
@@ -196,7 +200,7 @@ app.get("/api/backtest", async (req, res) => {
     const bench = await getHistory(BENCHMARK.ticker, "12y");
     if (!bench || bench.closes.length < 300) throw new Error("No se pudieron obtener datos del benchmark SPY");
 
-    const result = await backtest(histories, bench, { topN, years, costPct, buffer, useMom121, maxPE, volTarget, useEbitda, fundamentals });
+    const result = await backtest(histories, bench, { topN, years, costPct, buffer, useMom121, maxPE, volTarget, useEbitda, fundamentals, portVolTarget });
     result.universeUsed = Object.keys(histories).length;
     setCache(key, result);
     res.json(result);

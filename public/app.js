@@ -465,7 +465,7 @@ $("btn-analyze").addEventListener("click", () => analyze($("ticker-select").valu
 $("ticker-select").addEventListener("change", () => analyze($("ticker-select").value));
 
 // ============ BACKTEST ============
-const btParams = () =>`years=${$("bt-years").value}&topn=${$("bt-topn").value}&universe=${$("bt-universe").value}&cost=${($("bt-cost").value || 0) / 100}&buffer=${$("bt-buffer").value}&mom121=${$("bt-mom121").checked ? 1 : 0}&maxpe=${$("bt-maxpe").value ||""}&ebitda=${$("bt-ebitda").checked ? 1 : 0}&voltarget=${$("bt-voltarget").value ? $("bt-voltarget").value / 100 :""}`;
+const btParams = () =>`years=${$("bt-years").value}&topn=${$("bt-topn").value}&universe=${$("bt-universe").value}&cost=${($("bt-cost").value || 0) / 100}&buffer=${$("bt-buffer").value}&mom121=${$("bt-mom121").checked ? 1 : 0}&maxpe=${$("bt-maxpe").value ||""}&ebitda=${$("bt-ebitda").checked ? 1 : 0}&voltarget=${$("bt-voltarget").value ? $("bt-voltarget").value / 100 :""}&portvolt=${$("bt-portvolt") ? ($("bt-portvolt").value ? $("bt-portvolt").value / 100 : "") : ""}`;
 
 async function runBacktest() {
   $("backtest-content").style.display ="none";
@@ -475,7 +475,7 @@ async function runBacktest() {
     const res = await fetch(`/api/backtest?${btParams()}&_=${Date.now()}`);
     const d = await res.json();
     if (d.error) throw new Error(d.error);
-    st.textContent =`${d.universeUsed} acciones · ${d.stats.rebalances} reequilibrios · comisión ${(d.stats.costPct * 100).toFixed(2)}% · buffer ${d.stats.buffer}${d.stats.useMom121 ?" · momentum 12-1" :""}${d.stats.maxPE ?` · P/E máx ${d.stats.maxPE}` :""}${d.stats.volTarget ?` · vol. objetivo ${(d.stats.volTarget * 100).toFixed(0)}%` :""}`;
+    st.textContent =`${d.universeUsed} acciones · ${d.stats.rebalances} reequilibrios · comisión ${(d.stats.costPct * 100).toFixed(2)}% · buffer ${d.stats.buffer}${d.stats.useMom121 ?" · momentum 12-1" :""}${d.stats.maxPE ?` · P/E máx ${d.stats.maxPE}` :""}${d.stats.volTarget ?` · vol. objetivo ${(d.stats.volTarget * 100).toFixed(0)}%` :""}${d.stats.portVolTarget ?` · vol. cartera ${(d.stats.portVolTarget * 100).toFixed(0)}%` :""}`;
     renderBacktest(d);
     $("backtest-content").style.display ="";
   } catch (e) {

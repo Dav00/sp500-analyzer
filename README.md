@@ -60,16 +60,20 @@ sp500-analyzer/
 │   ├── profile.js          # perfil defensivo (beta real) + escenarios
 │   ├── swing.js            # setup de swing (corto plazo)
 │   ├── swingBacktest.js    # backtest específico del setup de swing
-│   ├── backtest.js         # backtest walk-forward mensual
+│   ├── backtest.js         # backtest walk-forward mensual (mom 12-1, regimen, vol-target cartera)
 │   ├── data.js             # Yahoo Finance (cookie+crumb) + fallback Stooq y Finnhub
 │   ├── parse-sp500.mjs     # util: genera universe.js desde Wikipedia
 │   └── fetch-domains.mjs   # util: genera domains.js
+├── scripts/
+│   └── experiment.mjs      # banco de pruebas: compara variantes de estrategia vs SPY
 └── public/                 # dashboard oscuro con Chart.js
 ```
 
 ## Resultados verificados (resumen honesto)
 
-- **Mensual (8 años, momentum 12-1)**: CAGR +26,6% vs SPY +13,2%, alpha **+13,4% anual**, bootstrap: P(alpha>0) = 88% (indicativo, no significativo al 95%)
+Configuración por defecto actual (momentum 12-1 + objetivo de vol. de cartera 35%, rebalanceo mensual):
+- **Mensual (8 años, universo 40)**: CAGR +23,7% vs SPY +13,0%, Sharpe 0,78 vs 0,56, drawdown −30,1% vs −34,1%
+- **Mensual (10 años, universo completo ~500)**: CAGR +42,9% vs SPY +12,0%, Sharpe 1,14 vs 0,55, drawdown −35,0% vs −34,1% (verificado con `scripts/experiment.mjs`, datos en caché local)
 - **Swing (10 años, umbral ≥70, con costes)**: 54% de acierto, esperanza **+0,58%/operación**; con filtro de régimen +0,65% y drawdown −17,6% vs −22,7%
 - Limitaciones conocidas: sesgo de supervivencia (solo empresas actuales), P/E actual aplicado al histórico en el filtro de valoración, y datos de Yahoo/Stooq pueden contener errores
 
