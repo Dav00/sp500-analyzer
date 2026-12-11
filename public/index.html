@@ -129,6 +129,14 @@
     <div class="toolbar">
       <select id="ticker-select"></select>
       <button id="btn-analyze" class="btn primary">🔍 Analizar</button>
+      <label class="muted">Rango de las gráficas:
+        <select id="chart-range">
+          <option value="63">3 meses</option>
+          <option value="126" selected>6 meses</option>
+          <option value="252">1 año</option>
+          <option value="750">3 años (todo)</option>
+        </select>
+      </label>
       <span id="analysis-status" class="muted"></span>
     </div>
 
@@ -177,13 +185,7 @@
           <div class="chartbox"><canvas id="chart-price"></canvas></div>
         </div>
         <div class="panel">
-          <h2>Niveles operativos: precio, soporte, resistencia y objetivo
-            <select id="levels-range" style="float:right;font-size:12px;padding:3px 8px">
-              <option value="63">3 meses</option>
-              <option value="126" selected>6 meses</option>
-              <option value="252">1 año</option>
-            </select>
-          </h2>
+          <h2>Niveles operativos: precio, soporte, resistencia y objetivo</h2>
           <div class="chartbox"><canvas id="chart-levels"></canvas></div>
         </div>
         <div class="panel">

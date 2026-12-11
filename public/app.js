@@ -249,32 +249,62 @@ async function analyze(ticker) {
   }
 }
 
-function drawLevels(a, n) {
-  const nSafe = Math.min(n, a.chart.price.length);
-  const labels = a.chart.dates.slice(-nSafe);
-  const datasets = [
-    { label: "Precio", data: a.chart.price.slice(-nSafe).map(p => p.value), borderColor: "#4aa3ff", borderWidth: 2, pointRadius: 0, tension: .1, fill: false },
-    { label: `Resistencia ($${fmtNum(a.indicators.resistance)})`, data: labels.map(() => a.indicators.resistance), borderColor: "rgba(231,76,60,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
-    { label: `Soporte ($${fmtNum(a.indicators.support)})`, data: labels.map(() => a.indicators.support), borderColor: "rgba(46,204,113,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
-    { label: `Objetivo ($${fmtNum(a.indicators.target)})`, data: labels.map(() => a.indicators.target), borderColor: "rgba(241,196,15,.95)", borderDash: [3, 4], borderWidth: 1.6, pointRadius: 0 }
-  ];
-  const id = "chart-levels";
-  if (window[`${id}_obj`]) window[`${id}_obj`].destroy();
-  window[`${id}_obj`] = new Chart($(id), {
-    type: "line",
-    data: { labels, datasets },
-    options: {
-      interaction: { mode: "index", intersect: false },
-      elements: { point: { radius: 0 } },
-      scales: { x: timeScale(nSafe <= 70 ? "week" : "month") },
-      plugins: { legend: { display: true, labels: { boxWidth: 12 } }, tooltip: { callbacks: { title: items => esDateFull(items[0].label) } } },
-      maintainAspectRatio: false
-    }
-  });
+// Repinta TODAS las graficas del analisis con la ventana de tiempo seleccionada
+const currentRange = () => parseInt($("chart-range").value) || 126;
+
+function renderCharts(a, n) {
+  const nSafe = Math.min(n, a.chart.dates.length);
+  const dates = a.chart.dates.slice(-nSafe);
+  const S = arr => arr.slice(-nSafe).map(p => p.value);
+  const unit = nSafe <= 70 ? "week" : nSafe <= 252 ? "month" : undefined;
+  const mk = (id, datasets, opts = {}) => {
+    if (window[`${id}_obj`]) window[`${id}_obj`].destroy();
+    window[`${id}_obj`] = new Chart($(id), {
+      type: "line",
+      data: { labels: dates, datasets },
+      options: {
+        interaction: { mode: "index", intersect: false },
+        elements: { point: { radius: 0 } },
+        scales: { x: timeScale(opts.unit ?? unit), y: { ...opts.y, ticks: { ...opts.yTicks, callback: opts.yCompact ? compact : opts.yTicks?.callback } } },
+        plugins: { legend: { display: datasets.length > 1 && !opts.noLegend, labels: { boxWidth: 12 } }, tooltip: { callbacks: { title: items => esDateFull(items[0].label), label: c => opts.labelFmt ? opts.labelFmt(c) : c.dataset.label } } },
+        maintainAspectRatio: false
+      }
+    });
+  };
+
+  mk("chart-price", [
+    { label: "Precio", data: S(a.chart.price), borderColor: "#4aa3ff", borderWidth: 1.8, pointRadius: 0, tension: .1, fill: false },
+    { label: "SMA50", data: S(a.chart.sma50), borderColor: "#f1c40f", pointRadius: 0, borderWidth: 1.2 },
+    { label: "SMA200", data: S(a.chart.sma200), borderColor: "#e67e22", pointRadius: 0, borderWidth: 1.2 },
+    { label: "Boll +", data: S(a.chart.bollUpper), borderColor: "rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 },
+    { label: "Boll -", data: S(a.chart.bollLower), borderColor: "rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 }
+  ]);
+
+  // Niveles operativos: solo precio, soporte, resistencia y objetivo
+  mk("chart-levels", [
+    { label: "Precio", data: S(a.chart.price), borderColor: "#4aa3ff", borderWidth: 2, pointRadius: 0, tension: .1, fill: false },
+    { label: `Resistencia ($${fmtNum(a.indicators.resistance)})`, data: dates.map(() => a.indicators.resistance), borderColor: "rgba(231,76,60,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
+    { label: `Soporte ($${fmtNum(a.indicators.support)})`, data: dates.map(() => a.indicators.support), borderColor: "rgba(46,204,113,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
+    { label: `Objetivo ($${fmtNum(a.indicators.target)})`, data: dates.map(() => a.indicators.target), borderColor: "rgba(241,196,15,.95)", borderDash: [3, 4], borderWidth: 1.6, pointRadius: 0 }
+  ]);
+
+  mk("chart-rsi", [
+    { label: "RSI", data: S(a.chart.rsi), borderColor: "#7c5cff", pointRadius: 0, borderWidth: 1.6 }
+  ], { y: { min: 0, max: 100, grid: { color: c => c.tick.value === 70 || c.tick.value === 30 ? "rgba(231,76,60,.35)" : "rgba(36,44,68,.8)" } } });
+
+  mk("chart-macd", [
+    { label: "MACD", data: S(a.chart.macdLine), borderColor: "#4aa3ff", pointRadius: 0, borderWidth: 1.4 },
+    { label: "Señal", data: S(a.chart.macdSignal), borderColor: "#f1c40f", pointRadius: 0, borderWidth: 1.4 },
+    { label: "Histograma", data: S(a.chart.macdHist), borderColor: "rgba(124,92,255,.6)", backgroundColor: "rgba(124,92,255,.15)", pointRadius: 0, borderWidth: 0 }
+  ]);
+
+  mk("chart-volume", [
+    { label: "Volumen", data: S(a.chart.volumes), backgroundColor: "rgba(74,163,255,.35)", borderColor: "rgba(74,163,255,.6)", pointRadius: 0, borderWidth: 1 }
+  ], { yCompact: true, labelFmt: c => `Volumen: ${compact(c.parsed.y)}` });
 }
 
-$("levels-range").addEventListener("change", () => {
-  if (window._lastAnalysis) drawLevels(window._lastAnalysis, parseInt($("levels-range").value));
+$("chart-range").addEventListener("change", () => {
+  if (window._lastAnalysis) renderCharts(window._lastAnalysis, currentRange());
 });
 
 function renderAnalysis(d) {
@@ -317,50 +347,9 @@ function renderAnalysis(d) {
     $("a-target-upside").textContent = "Objetivo de analistas no disponible";
   }
 
-  // gráficas
-  const dates = a.chart.dates;
-  const dec = cfg => ({ ...cfg, data: cfg.data, borderColor: cfg.color, backgroundColor: cfg.color, tension: .15, pointRadius: 0, borderWidth: cfg.width || 1.6, borderDash: cfg.dash, fill: cfg.fill });
-  const mk = (id, datasets, opts = {}, labels = dates) => {
-    if (window[`${id}_obj`]) window[`${id}_obj`].destroy();
-    window[`${id}_obj`] = new Chart($(id), {
-      type: "line",
-      data: { labels: dates, datasets },
-      options: {
-        interaction: { mode: "index", intersect: false },
-        elements: { point: { radius: 0 } },
-        scales: { x: timeScale(opts.unit), y: { ...opts.y, ticks: { ...opts.yTicks, callback: opts.yCompact ? compact : opts.yTicks?.callback } } },
-        plugins: { legend: { display: datasets.length > 1 && !opts.noLegend, labels: { boxWidth: 12 } }, tooltip: { callbacks: { title: items => esDateFull(items[0].label), label: c => opts.labelFmt ? opts.labelFmt(c) : c.dataset.label } } },
-        maintainAspectRatio: false
-      }
-    });
-  };
-
-  mk("chart-price", [
-    { label: "Precio", data: a.chart.price.map(p => p.value), borderColor: "#4aa3ff", borderWidth: 1.8, pointRadius: 0, tension: .1, fill: false },
-    { label: "SMA50", data: a.chart.sma50.map(p => p.value), borderColor: "#f1c40f", pointRadius: 0, borderWidth: 1.2 },
-    { label: "SMA200", data: a.chart.sma200.map(p => p.value), borderColor: "#e67e22", pointRadius: 0, borderWidth: 1.2 },
-    { label: "Boll +", data: a.chart.bollUpper.map(p => p.value), borderColor: "rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 },
-    { label: "Boll -", data: a.chart.bollLower.map(p => p.value), borderColor: "rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 }
-  ]);
-
-  // Grafica dedicada a niveles operativos: solo precio, soporte, resistencia y objetivo
-  // Ventana de tiempo reducida (los niveles son de 3 meses; ver 3 anos los hace ilegibles)
+  // gráficas (todas comparten el rango seleccionado arriba)
   window._lastAnalysis = a;
-  drawLevels(a, parseInt($("levels-range").value) || 126);
-
-  mk("chart-rsi", [
-    { label: "RSI", data: a.chart.rsi.map(p => p.value), borderColor: "#7c5cff", pointRadius: 0, borderWidth: 1.6 }
-  ], { y: { min: 0, max: 100, grid: { color: c => c.tick.value === 70 || c.tick.value === 30 ? "rgba(231,76,60,.35)" : "rgba(36,44,68,.8)" } } });
-
-  mk("chart-macd", [
-    { label: "MACD", data: a.chart.macdLine.map(p => p.value), borderColor: "#4aa3ff", pointRadius: 0, borderWidth: 1.4 },
-    { label: "Señal", data: a.chart.macdSignal.map(p => p.value), borderColor: "#f1c40f", pointRadius: 0, borderWidth: 1.4 },
-    { label: "Histograma", data: a.chart.macdHist.map(p => p.value), borderColor: "rgba(124,92,255,.6)", backgroundColor: "rgba(124,92,255,.15)", pointRadius: 0, type: "line", borderWidth: 0 }
-  ]);
-
-  mk("chart-volume", [
-    { label: "Volumen", data: a.chart.volumes.map(p => p.value), backgroundColor: "rgba(74,163,255,.35)", borderColor: "rgba(74,163,255,.6)", pointRadius: 0, borderWidth: 1 }
-  ], { yCompact: true, labelFmt: c => `Volumen: ${compact(c.parsed.y)}` });
+  renderCharts(a, currentRange());
 
   // desglose por metodología
   const names = { tendencia: "📐 Tendencia", momentum: "🚀 Momentum", reversion: "🔁 Reversión a la media", riesgo: "🛡️ Riesgo/Calidad", volumen: "💧 Flujo de volumen" };
