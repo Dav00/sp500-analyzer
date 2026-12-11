@@ -401,6 +401,10 @@ function renderAnalysis(d) {
     <div class="statline"><span class="muted">Capitalización</span><b>$${(a.fundamentals.marketCap / 1e9).toFixed(0)}B</b></div>
     <div class="statline"><span class="muted">Rendimiento dividendo</span><b>${a.fundamentals.dividendYield != null ? fmtPct(a.fundamentals.dividendYield * 100) : "—"}</b></div>
     <div class="statline"><span class="muted">Sector</span><b>${a.fundamentals.sector ?? "—"}</b></div>
+    ${a.fundamentals.ebitda ? `
+    <div class="statline"><span class="muted">EBITDA (TTM)</span><b>$${(a.fundamentals.ebitda / 1e9).toFixed(2)}B</b></div>
+    <div class="statline"><span class="muted">Deuda total</span><b>$${(a.fundamentals.totalDebt / 1e9).toFixed(2)}B</b></div>
+    <div class="statline"><span class="muted">EBITDA / Deuda</span><b style="color:${a.fundamentals.ebitdaDebt >= 1 ? "var(--green)" : a.fundamentals.ebitdaDebt >= 0.4 ? "var(--yellow)" : "var(--red)"}">${a.fundamentals.ebitdaDebt.toFixed(2)}x ${a.fundamentals.ebitdaDebt >= 1 ? "🟢 paga su deuda con <1 año de EBITDA" : a.fundamentals.ebitdaDebt >= 0.4 ? "🟡 apalancamiento moderado" : "🔴 deuda muy alta vs EBITDA"}</b></div>` : ""}
     <div class="method-note" style="margin-top:10px">🧮 Valoración: <b>${a.fundamentals.note}</b> (P/E ${fmtNum(a.fundamentals.trailingPE)} vs S&P500 ≈ 22)</div>`
     : `<p class="muted">Datos fundamentales no disponibles para este valor en este momento.</p>`;
 
@@ -419,7 +423,7 @@ $("btn-analyze").addEventListener("click", () => analyze($("ticker-select").valu
 $("ticker-select").addEventListener("change", () => analyze($("ticker-select").value));
 
 // ============ BACKTEST ============
-const btParams = () => `years=${$("bt-years").value}&topn=${$("bt-topn").value}&universe=${$("bt-universe").value}&cost=${($("bt-cost").value || 0) / 100}&buffer=${$("bt-buffer").value}&mom121=${$("bt-mom121").checked ? 1 : 0}&maxpe=${$("bt-maxpe").value || ""}&voltarget=${$("bt-voltarget").value ? $("bt-voltarget").value / 100 : ""}`;
+const btParams = () => `years=${$("bt-years").value}&topn=${$("bt-topn").value}&universe=${$("bt-universe").value}&cost=${($("bt-cost").value || 0) / 100}&buffer=${$("bt-buffer").value}&mom121=${$("bt-mom121").checked ? 1 : 0}&maxpe=${$("bt-maxpe").value || ""}&ebitda=${$("bt-ebitda").checked ? 1 : 0}&voltarget=${$("bt-voltarget").value ? $("bt-voltarget").value / 100 : ""}`;
 
 async function runBacktest() {
   $("backtest-content").style.display = "none";

@@ -261,6 +261,7 @@
       <label>Buffer: <select id="bt-buffer"><option>1</option><option selected>3</option><option>5</option></select></label>
       <label><input id="bt-mom121" type="checkbox" checked> Momentum 12-1</label>
       <label>P/E máx: <input id="bt-maxpe" type="number" min="3" max="200" placeholder="sin filtro" style="width:90px"></label>
+      <label><input id="bt-ebitda" type="checkbox"> Calidad EBITDA/Deuda ⚠️</label>
       <label>Objetivo vol. anual: <input id="bt-voltarget" type="number" step="1" min="5" max="40" placeholder="sin límite" style="width:90px"> %</label>
       <button id="btn-backtest" class="btn primary">🧪 Ejecutar backtest</button>
       <button id="btn-optimize" class="btn">⚙️ Optimizar Nº acciones</button>
@@ -317,7 +318,7 @@
         <thead><tr><th>Nº acciones</th><th>Retorno total</th><th>CAGR</th><th>Sharpe</th><th>Vol anual</th><th>Máx. DD</th><th>CAGR SPY</th><th>Alpha</th></tr></thead>
         <tbody id="opt-tbody"></tbody>
       </table>
-      <p class="muted" style="margin-top:10px">⚠️ Elegir N por máximo Sharpe en el pasado tiene riesgo de sobreajuste; prioriza la zona de valores estables, no el máximo puntual.</p>
+      <p class="muted" style="margin-top:10px">⚠️ Elegir N por máximo Sharpe en el pasado tiene riesgo de sobreajuste; prioriza la zona de valores estables, no el máximo puntual. La casilla <b>Calidad EBITDA/Deuda</b> pondera el ratio EBITDA (TTM) / deuda total en la selección (ratio ≥ 1 = paga toda su deuda con menos de un año de EBITDA). Como Yahoo solo ofrece el dato TTM actual, se aplica a todo el histórico: es un filtro con ligero sesgo de anticipación, tómalo como indicativo.</p>
     </div>
     </div>
   </section>

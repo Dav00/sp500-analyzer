@@ -173,7 +173,8 @@ app.get("/api/backtest", async (req, res) => {
     const useMom121 = req.query.mom121 === "1";
     const maxPE = req.query.maxpe ? Math.min(200, Math.max(3, parseFloat(req.query.maxpe))) : null;
     const volTarget = req.query.voltarget ? Math.min(0.4, Math.max(0.05, parseFloat(req.query.voltarget))) : null;
-    const key = `backtest:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}:${volTarget ?? "x"}`;
+    const useEbitda = req.query.ebitda === "1";
+    const key = `backtest:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}:${volTarget ?? "x"}:${useEbitda ? 1 : 0}`;
     const cached = getCache(key);
     if (cached) return res.json(cached);
 
@@ -183,7 +184,7 @@ app.get("/api/backtest", async (req, res) => {
     const bench = await getHistory(BENCHMARK.ticker, "12y");
     if (!bench || bench.closes.length < 300) throw new Error("No se pudieron obtener datos del benchmark SPY");
 
-    const result = await backtest(histories, bench, { topN, years, costPct, buffer, useMom121, maxPE, volTarget, fundamentals });
+    const result = await backtest(histories, bench, { topN, years, costPct, buffer, useMom121, maxPE, volTarget, useEbitda, fundamentals });
     result.universeUsed = Object.keys(histories).length;
     setCache(key, result);
     res.json(result);
@@ -303,7 +304,8 @@ app.get("/api/backtest-optimize", async (req, res) => {
     const universeSize = Math.min(80, Math.max(10, parseInt(req.query.universe) || 40));
     const useMom121 = req.query.mom121 === "1";
     const maxPE = req.query.maxpe ? Math.min(200, Math.max(3, parseFloat(req.query.maxpe))) : null;
-    const key = `optimize:${years}:${universeSize}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}`;
+    const useEbitda = req.query.ebitda === "1";
+    const key = `optimize:${years}:${universeSize}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}:${useEbitda ? 1 : 0}`;
     const cached = getCache(key);
     if (cached) return res.json(cached);
 
@@ -314,7 +316,7 @@ app.get("/api/backtest-optimize", async (req, res) => {
 
     const sweep = [];
     for (let topN = 2; topN <= 10; topN++) {
-      const r = await backtest(histories, bench, { topN, years, costPct: 0.001, buffer: 3, useMom121, maxPE, fundamentals });
+      const r = await backtest(histories, bench, { topN, years, costPct: 0.001, buffer: 3, useMom121, maxPE, useEbitda, fundamentals });
       sweep.push({
         topN,
         cagr: r.stats.strategy.cagr,
