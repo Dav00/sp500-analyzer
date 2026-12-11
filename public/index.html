@@ -11,18 +11,17 @@
 <body>
 <header>
   <div class="brand">
-    <span class="logo">📈</span>
     <div>
-      <h1>SP500 <span class="accent">Analyzer</span></h1>
-      <p>Análisis multi-metodología + backtesting de la estrategia</p>
+      <h1>SP500 Analyzer</h1>
+      <p>Análisis cuantitativo multi-metodología y backtesting · datos de Yahoo Finance / Stooq</p>
     </div>
   </div>
   <nav>
-    <button class="tab active" data-tab="ranking">🏆 Ranking</button>
-    <button class="tab" data-tab="swing">⚡ Corto plazo</button>
-    <button class="tab" data-tab="analisis">🔍 Análisis de acción</button>
-    <button class="tab" data-tab="backtest">🧪 Backtesting</button>
-    <button class="tab" data-tab="metodo">📚 Metodología</button>
+    <button class="tab active" data-tab="ranking"> Ranking</button>
+    <button class="tab" data-tab="swing"> Corto plazo</button>
+    <button class="tab" data-tab="analisis"> Análisis de acción</button>
+    <button class="tab" data-tab="backtest"> Backtesting</button>
+    <button class="tab" data-tab="metodo"> Metodología</button>
   </nav>
 </header>
 
@@ -30,18 +29,18 @@
   <!-- ================= RANKING ================= -->
   <section id="tab-ranking" class="tabpane active">
     <div class="toolbar">
-      <button id="btn-rank-refresh" class="btn primary">🔄 Actualizar ranking</button>
+      <button id="btn-rank-refresh" class="btn primary"> Actualizar ranking</button>
       <label class="muted">Sector:
         <select id="rk-sector"><option value="">Todos</option></select>
       </label>
       <label class="muted">Perfil:
         <select id="rk-profile">
           <option value="">Todos</option>
-          <option value="def">🛡️ Defensivas (β&lt;0.85)</option>
-          <option value="semi">🧯 Semi-defensivas (0.85-1)</option>
-          <option value="neu">⚖️ Neutrales (1-1.15)</option>
-          <option value="cyc">⚡ Semi-cíclicas (1.15-1.4)</option>
-          <option value="agr">🚀 Cíclicas/Agresivas (β&gt;1.4)</option>
+          <option value="def"> Defensivas (β&lt;0.85)</option>
+          <option value="semi"> Semi-defensivas (0.85-1)</option>
+          <option value="neu"> Neutrales (1-1.15)</option>
+          <option value="cyc"> Semi-cíclicas (1.15-1.4)</option>
+          <option value="agr"> Cíclicas/Agresivas (β&gt;1.4)</option>
         </select>
       </label>
       <label class="muted">Buscar:
@@ -64,7 +63,7 @@
   <!-- ================= CORTO PLAZO (SWING) ================= -->
   <section id="tab-swing" class="tabpane">
     <div class="toolbar">
-      <button id="btn-swing" class="btn primary">⚡ Buscar setups de corto plazo</button>
+      <button id="btn-swing" class="btn primary"> Buscar setups de corto plazo</button>
       <span id="swing-status" class="muted"></span>
     </div>
     <div class="panel">
@@ -73,20 +72,20 @@
       <table>
         <thead><tr><th>Condición</th><th>Peso</th><th>Idea</th></tr></thead>
         <tbody>
-          <tr><td>🧭 Contexto de tendencia</td><td>30%</td><td>Precio sobre SMA200 y medias ordenadas: comprar a favor de la marea, no contra ella.</td></tr>
-          <tr><td>🌡️ Momento del ciclo</td><td>25%</td><td>RSI en zona de retroceso sano (45-62). Si está sobrecompra (>70) no se persigue el precio.</td></tr>
-          <tr><td>⚡ Gatillo de reactivación</td><td>25%</td><td>Cruce MACD al alza reciente, rebote en soporte de 3 meses o día alcista con volumen.</td></tr>
-          <tr><td>⚖️ Riesgo/beneficio</td><td>20%</td><td>El objetivo técnico (+3 ATR) debe compensar al menos el doble del riesgo hasta el stop (−1,5 ATR).</td></tr>
+          <tr><td> Contexto de tendencia</td><td>30%</td><td>Precio sobre SMA200 y medias ordenadas: comprar a favor de la marea, no contra ella.</td></tr>
+          <tr><td> Momento del ciclo</td><td>25%</td><td>RSI en zona de retroceso sano (45-62). Si está sobrecompra (>70) no se persigue el precio.</td></tr>
+          <tr><td> Gatillo de reactivación</td><td>25%</td><td>Cruce MACD al alza reciente, rebote en soporte de 3 meses o día alcista con volumen.</td></tr>
+          <tr><td> Riesgo/beneficio</td><td>20%</td><td>El objetivo técnico (+3 ATR) debe compensar al menos el doble del riesgo hasta el stop (−1,5 ATR).</td></tr>
         </tbody>
       </table>
-      <p class="muted" style="margin-top:10px">⚠️ <b>Reglas de oro del corto plazo:</b> respeta siempre el stop (−1,5 ATR ≈ −3/5%), no arriesgues más del 1-2% de tu capital por operación, y asume que acertarás ~45-55% de las veces — la ganancia viene de que los aciertos ganan el doble de lo que pierden los fallos.</p>
+      <p class="muted" style="margin-top:10px"> <b>Reglas de oro del corto plazo:</b> respeta siempre el stop (−1,5 ATR ≈ −3/5%), no arriesgues más del 1-2% de tu capital por operación, y asume que acertarás ~45-55% de las veces — la ganancia viene de que los aciertos ganan el doble de lo que pierden los fallos.</p>
     </div>
     <div class="cards" id="swing-summary"></div>
     <div class="panel">
       <h2>Mejores setups para 2-6 semanas</h2>
       <table>
         <thead>
-          <tr><th>#</th><th>Acción</th><th>Setup</th><th>Entrada</th><th>🛡️ Stop</th><th>🎯 Objetivo</th><th>R/B</th><th>Gatillos</th><th></th></tr>
+          <tr><th>#</th><th>Acción</th><th>Setup</th><th>Entrada</th><th> Stop</th><th> Objetivo</th><th>R/B</th><th>Gatillos</th><th></th></tr>
         </thead>
         <tbody id="swing-tbody"></tbody>
       </table>
@@ -97,7 +96,7 @@
     </div>
 
     <div class="panel">
-      <h2>🧪 Eficacia histórica del setup (backtesting de la estrategia de swing)</h2>
+      <h2> Eficacia histórica del setup (backtesting de la estrategia de swing)</h2>
       <div class="toolbar">
         <label>Umbral de señal:
           <select id="sbt-threshold"><option value="60">≥ 60 (más señales)</option><option value="70" selected>≥ 70</option><option value="80">≥ 80 (solo las mejores)</option></select>
@@ -105,7 +104,7 @@
         <label>Años: <select id="sbt-years"><option>5</option><option selected>10</option><option>15</option></select></label>
         <label><input id="sbt-regime" type="checkbox" checked> Solo con SPY sobre su SMA200</label>
         <label>Coste/operación: <input id="sbt-cost" type="number" step="0.05" min="0" max="1" value="0.1" style="width:70px"> %</label>
-        <button id="btn-swing-bt" class="btn primary">🧪 Ejecutar backtest de swing</button>
+        <button id="btn-swing-bt" class="btn primary"> Ejecutar backtest de swing</button>
         <span id="sbt-status" class="muted"></span>
       </div>
       <div id="sbt-content" style="display:none">
@@ -144,7 +143,7 @@
   <section id="tab-analisis" class="tabpane">
     <div class="toolbar">
       <select id="ticker-select"></select>
-      <button id="btn-analyze" class="btn primary">🔍 Analizar</button>
+      <button id="btn-analyze" class="btn primary"> Analizar</button>
       <label class="muted">Rango de las gráficas:
         <select id="chart-range">
           <option value="63">3 meses</option>
@@ -180,17 +179,17 @@
           <div class="kpi-sub" id="a-returns">—</div>
         </div>
         <div class="card">
-          <div class="kpi-label">🎯 Precio objetivo (analistas)</div>
+          <div class="kpi-label"> Precio objetivo (analistas)</div>
           <div class="kpi-value" id="a-target-mean" style="font-size:24px">—</div>
           <div class="kpi-sub" id="a-target-upside">—</div>
         </div>
         <div class="card">
           <div class="kpi-label">Niveles operativos</div>
           <div class="kpi-sub" style="margin-top:8px">
-            🛡️ Stop: <b id="a-stop">—</b><br>
-            🎯 Objetivo técnico: <b id="a-target">—</b><br>
-            🟢 Soporte: <b id="a-support">—</b><br>
-            🔴 Resistencia: <b id="a-resistance">—</b>
+             Stop: <b id="a-stop">—</b><br>
+             Objetivo técnico: <b id="a-target">—</b><br>
+             Soporte: <b id="a-support">—</b><br>
+             Resistencia: <b id="a-resistance">—</b>
           </div>
         </div>
       </div>
@@ -277,10 +276,10 @@
       <label>Buffer: <select id="bt-buffer"><option>1</option><option selected>3</option><option>5</option></select></label>
       <label><input id="bt-mom121" type="checkbox" checked> Momentum 12-1</label>
       <label>P/E máx: <input id="bt-maxpe" type="number" min="3" max="200" placeholder="sin filtro" style="width:90px"></label>
-      <label><input id="bt-ebitda" type="checkbox"> Calidad EBITDA/Deuda ⚠️</label>
+      <label><input id="bt-ebitda" type="checkbox"> Calidad EBITDA/Deuda </label>
       <label>Objetivo vol. anual: <input id="bt-voltarget" type="number" step="1" min="5" max="40" placeholder="sin límite" style="width:90px"> %</label>
-      <button id="btn-backtest" class="btn primary">🧪 Ejecutar backtest</button>
-      <button id="btn-optimize" class="btn">⚙️ Optimizar Nº acciones</button>
+      <button id="btn-backtest" class="btn primary"> Ejecutar backtest</button>
+      <button id="btn-optimize" class="btn"> Optimizar Nº acciones</button>
       <span id="bt-status" class="muted"></span>
     </div>
 
@@ -329,12 +328,12 @@
     </div>
 
     <div class="panel" id="optimize-panel" style="display:none">
-      <h2>⚙️ Optimización del nº de acciones en cartera (N = 2…10, con comisiones del 0,1%)</h2>
+      <h2> Optimización del nº de acciones en cartera (N = 2…10, con comisiones del 0,1%)</h2>
       <table>
         <thead><tr><th>Nº acciones</th><th>Retorno total</th><th>CAGR</th><th>Sharpe</th><th>Vol anual</th><th>Máx. DD</th><th>CAGR SPY</th><th>Alpha</th></tr></thead>
         <tbody id="opt-tbody"></tbody>
       </table>
-      <p class="muted" style="margin-top:10px">⚠️ Elegir N por máximo Sharpe en el pasado tiene riesgo de sobreajuste; prioriza la zona de valores estables, no el máximo puntual. La casilla <b>Calidad EBITDA/Deuda</b> pondera el ratio EBITDA (TTM) / deuda total en la selección (ratio ≥ 1 = paga toda su deuda con menos de un año de EBITDA). Como Yahoo solo ofrece el dato TTM actual, se aplica a todo el histórico: es un filtro con ligero sesgo de anticipación, tómalo como indicativo.</p>
+      <p class="muted" style="margin-top:10px"> Elegir N por máximo Sharpe en el pasado tiene riesgo de sobreajuste; prioriza la zona de valores estables, no el máximo puntual. La casilla <b>Calidad EBITDA/Deuda</b> pondera el ratio EBITDA (TTM) / deuda total en la selección (ratio ≥ 1 = paga toda su deuda con menos de un año de EBITDA). Como Yahoo solo ofrece el dato TTM actual, se aplica a todo el histórico: es un filtro con ligero sesgo de anticipación, tómalo como indicativo.</p>
     </div>
     </div>
   </section>
@@ -347,15 +346,15 @@
       <table>
         <thead><tr><th>Metodología</th><th>Peso</th><th>Qué analiza</th></tr></thead>
         <tbody>
-          <tr><td>📐 <b>Tendencia</b></td><td>25%</td><td>Cruce SMA50/SMA200 (golden cross), posición del precio vs SMA200 y pendiente de la media.</td></tr>
-          <tr><td>🚀 <b>Momentum</b></td><td>25%</td><td>Retornos a 3, 6 y 12 meses y MACD (12, 26, 9). El momentum a 12 meses es uno de las anomalías más documentadas académicamente.</td></tr>
-          <tr><td>🔁 <b>Reversión a la media</b></td><td>15%</td><td>RSI (14) y posición del precio dentro de las Bandas de Bollinger (20, 2σ). Detecta sobrecompra/sobreventa.</td></tr>
-          <tr><td>🛡️ <b>Riesgo / calidad</b></td><td>15%</td><td>Volatilidad anualizada, ATR (14) y proximidad a máximos (drawdown actual). Penaliza activos inestables.</td></tr>
-          <tr><td>💧 <b>Flujo de volumen</b></td><td>20%</td><td>OBV (acumulación/distribución) y sobretensión de volumen direccional respecto a la media de 20 días.</td></tr>
-          <tr><td>🧮 <b>Fundamental (informativo)</b></td><td>—</td><td>P/E, capitalización y dividendo vía Yahoo Finance; se muestra como contexto, no entra en el compuesto por disponibilidad limitada.</td></tr>
+          <tr><td> <b>Tendencia</b></td><td>25%</td><td>Cruce SMA50/SMA200 (golden cross), posición del precio vs SMA200 y pendiente de la media.</td></tr>
+          <tr><td> <b>Momentum</b></td><td>25%</td><td>Retornos a 3, 6 y 12 meses y MACD (12, 26, 9). El momentum a 12 meses es uno de las anomalías más documentadas académicamente.</td></tr>
+          <tr><td> <b>Reversión a la media</b></td><td>15%</td><td>RSI (14) y posición del precio dentro de las Bandas de Bollinger (20, 2σ). Detecta sobrecompra/sobreventa.</td></tr>
+          <tr><td> <b>Riesgo / calidad</b></td><td>15%</td><td>Volatilidad anualizada, ATR (14) y proximidad a máximos (drawdown actual). Penaliza activos inestables.</td></tr>
+          <tr><td> <b>Flujo de volumen</b></td><td>20%</td><td>OBV (acumulación/distribución) y sobretensión de volumen direccional respecto a la media de 20 días.</td></tr>
+          <tr><td> <b>Fundamental (informativo)</b></td><td>—</td><td>P/E, capitalización y dividendo vía Yahoo Finance; se muestra como contexto, no entra en el compuesto por disponibilidad limitada.</td></tr>
         </tbody>
       </table>
-      <p class="muted" style="margin-top:12px">⚠️ <b>Aviso:</b> esto es una herramienta educativa de análisis cuantitativo, no asesoramiento financiero personal. Los datos provienen de Yahoo Finance (con respaldo de Stooq) y pueden contener errores.</p>
+      <p class="muted" style="margin-top:12px"> <b>Aviso:</b> esto es una herramienta educativa de análisis cuantitativo, no asesoramiento financiero personal. Los datos provienen de Yahoo Finance (con respaldo de Stooq) y pueden contener errores.</p>
     </div>
     <div class="panel">
       <h2>Cómo funciona el backtesting</h2>
