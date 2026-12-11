@@ -289,7 +289,11 @@ function renderAnalysis(d) {
     { label: "SMA50", data: a.chart.sma50.map(p => p.value), borderColor: "#f1c40f", pointRadius: 0, borderWidth: 1.2 },
     { label: "SMA200", data: a.chart.sma200.map(p => p.value), borderColor: "#e67e22", pointRadius: 0, borderWidth: 1.2 },
     { label: "Boll +", data: a.chart.bollUpper.map(p => p.value), borderColor: "rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 },
-    { label: "Boll -", data: a.chart.bollLower.map(p => p.value), borderColor: "rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 }
+    { label: "Boll -", data: a.chart.bollLower.map(p => p.value), borderColor: "rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 },
+    { label: `Soporte ($${fmtNum(a.indicators.support)})`, data: a.chart.price.map(() => a.indicators.support), borderColor: "rgba(46,204,113,.9)", borderDash: [8, 5], borderWidth: 1.6, pointRadius: 0 },
+    { label: `Resistencia ($${fmtNum(a.indicators.resistance)})`, data: a.chart.price.map(() => a.indicators.resistance), borderColor: "rgba(231,76,60,.9)", borderDash: [8, 5], borderWidth: 1.6, pointRadius: 0 },
+    { label: `Stop ($${fmtNum(a.indicators.stop)})`, data: a.chart.price.map(() => a.indicators.stop), borderColor: "rgba(231,76,60,.45)", borderDash: [3, 4], borderWidth: 1.2, pointRadius: 0 },
+    { label: `Objetivo ($${fmtNum(a.indicators.target)})`, data: a.chart.price.map(() => a.indicators.target), borderColor: "rgba(46,204,113,.45)", borderDash: [3, 4], borderWidth: 1.2, pointRadius: 0 }
   ]);
 
   mk("chart-rsi", [
