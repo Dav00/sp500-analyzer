@@ -14,6 +14,7 @@ document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", (
 Chart.defaults.color = "#8a93a8";
 Chart.defaults.borderColor = "rgba(36,44,68,.8)";
 Chart.defaults.font.family = "Segoe UI, system-ui";
+Chart.defaults.animation = false; // renderizado instantaneo (evita lineas a medio dibujar)
 
 function badge(advice) {
   const map = {
@@ -226,6 +227,34 @@ async function analyze(ticker) {
   }
 }
 
+function drawLevels(a, n) {
+  const nSafe = Math.min(n, a.chart.price.length);
+  const labels = a.chart.dates.slice(-nSafe);
+  const datasets = [
+    { label: "Precio", data: a.chart.price.slice(-nSafe).map(p => p.value), borderColor: "#4aa3ff", borderWidth: 2, pointRadius: 0, tension: .1, fill: false },
+    { label: `Resistencia ($${fmtNum(a.indicators.resistance)})`, data: labels.map(() => a.indicators.resistance), borderColor: "rgba(231,76,60,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
+    { label: `Soporte ($${fmtNum(a.indicators.support)})`, data: labels.map(() => a.indicators.support), borderColor: "rgba(46,204,113,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
+    { label: `Objetivo ($${fmtNum(a.indicators.target)})`, data: labels.map(() => a.indicators.target), borderColor: "rgba(241,196,15,.95)", borderDash: [3, 4], borderWidth: 1.6, pointRadius: 0 }
+  ];
+  const id = "chart-levels";
+  if (window[`${id}_obj`]) window[`${id}_obj`].destroy();
+  window[`${id}_obj`] = new Chart($(id), {
+    type: "line",
+    data: { labels, datasets },
+    options: {
+      interaction: { mode: "index", intersect: false },
+      elements: { point: { radius: 0 } },
+      scales: { x: { ticks: { maxTicksLimit: 9 } } },
+      plugins: { legend: { display: true, labels: { boxWidth: 12 } } },
+      maintainAspectRatio: false
+    }
+  });
+}
+
+$("levels-range").addEventListener("change", () => {
+  if (window._lastAnalysis) drawLevels(window._lastAnalysis, parseInt($("levels-range").value));
+});
+
 function renderAnalysis(d) {
   const a = d;
   // logo de la empresa
@@ -269,7 +298,7 @@ function renderAnalysis(d) {
   // gráficas
   const dates = a.chart.dates;
   const dec = cfg => ({ ...cfg, data: cfg.data, borderColor: cfg.color, backgroundColor: cfg.color, tension: .15, pointRadius: 0, borderWidth: cfg.width || 1.6, borderDash: cfg.dash, fill: cfg.fill });
-  const mk = (id, datasets, opts = {}) => {
+  const mk = (id, datasets, opts = {}, labels = dates) => {
     if (window[`${id}_obj`]) window[`${id}_obj`].destroy();
     window[`${id}_obj`] = new Chart($(id), {
       type: "line",
@@ -293,12 +322,9 @@ function renderAnalysis(d) {
   ]);
 
   // Grafica dedicada a niveles operativos: solo precio, soporte, resistencia y objetivo
-  mk("chart-levels", [
-    { label: "Precio", data: a.chart.price.map(p => p.value), borderColor: "#4aa3ff", borderWidth: 2, pointRadius: 0, tension: .1, fill: false },
-    { label: `Resistencia ($${fmtNum(a.indicators.resistance)})`, data: a.chart.price.map(() => a.indicators.resistance), borderColor: "rgba(231,76,60,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
-    { label: `Soporte ($${fmtNum(a.indicators.support)})`, data: a.chart.price.map(() => a.indicators.support), borderColor: "rgba(46,204,113,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
-    { label: `Objetivo ($${fmtNum(a.indicators.target)})`, data: a.chart.price.map(() => a.indicators.target), borderColor: "rgba(241,196,15,.95)", borderDash: [3, 4], borderWidth: 1.6, pointRadius: 0 }
-  ]);
+  // Ventana de tiempo reducida (los niveles son de 3 meses; ver 3 anos los hace ilegibles)
+  window._lastAnalysis = a;
+  drawLevels(a, parseInt($("levels-range").value) || 126);
 
   mk("chart-rsi", [
     { label: "RSI", data: a.chart.rsi.map(p => p.value), borderColor: "#7c5cff", pointRadius: 0, borderWidth: 1.6 }
