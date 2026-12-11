@@ -15,6 +15,28 @@ Chart.defaults.color = "#8a93a8";
 Chart.defaults.borderColor = "rgba(36,44,68,.8)";
 Chart.defaults.font.family = "Segoe UI, system-ui";
 Chart.defaults.animation = false; // renderizado instantaneo (evita lineas a medio dibujar)
+Chart.defaults.locale = "es";     // meses en español en los ejes temporales
+
+// Eje X temporal con formato español: unidad automatica o forzada
+const esMonth = d => d.toLocaleDateString("es-ES", { month: "short" });
+const esDateFull = label => new Date(label).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
+// Formato compacto español: 12 M, 1,5 M, 850 mil
+const compact = v => new Intl.NumberFormat("es-ES", { notation: "compact", maximumFractionDigits: 1 }).format(v);
+function timeScale(unit) {
+  const time = { tooltipFormat: "d MMM yyyy" };
+  if (unit) { time.unit = unit; }
+  return {
+    type: "time", time,
+    ticks: {
+      maxTicksLimit: 9, autoSkip: true,
+      callback: v => {
+        const d = new Date(v);
+        if (unit === "week" || unit === "day") return `${d.getDate()} ${esMonth(d)}`;
+        return `${esMonth(d)} ${d.getFullYear()}`;
+      }
+    }
+  };
+}
 
 function badge(advice) {
   const map = {
@@ -162,8 +184,8 @@ async function runSwingBacktest() {
       },
       options: {
         elements: { point: { radius: 0 } },
-        scales: { x: { ticks: { maxTicksLimit: 10 } } },
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${(c.parsed.y * 100 - 100).toFixed(0)}%` } } },
+        scales: { x: timeScale("quarter"), y: { ticks: { callback: v => (v * 100).toFixed(0) + "%" } } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { title: items => esDateFull(items[0].label), label: c => `${(c.parsed.y * 100 - 100).toFixed(0)}%` } } },
         maintainAspectRatio: false
       }
     });
@@ -244,8 +266,8 @@ function drawLevels(a, n) {
     options: {
       interaction: { mode: "index", intersect: false },
       elements: { point: { radius: 0 } },
-      scales: { x: { ticks: { maxTicksLimit: 9 } } },
-      plugins: { legend: { display: true, labels: { boxWidth: 12 } } },
+      scales: { x: timeScale(nSafe <= 70 ? "week" : "month") },
+      plugins: { legend: { display: true, labels: { boxWidth: 12 } }, tooltip: { callbacks: { title: items => esDateFull(items[0].label) } } },
       maintainAspectRatio: false
     }
   });
@@ -306,8 +328,8 @@ function renderAnalysis(d) {
       options: {
         interaction: { mode: "index", intersect: false },
         elements: { point: { radius: 0 } },
-        scales: { x: { ticks: { maxTicksLimit: 9 } }, y: { ...opts.y, ticks: { ...opts.yTicks } } },
-        plugins: { legend: { display: datasets.length > 1 && !opts.noLegend, labels: { boxWidth: 12 } } },
+        scales: { x: timeScale(opts.unit), y: { ...opts.y, ticks: { ...opts.yTicks, callback: opts.yCompact ? compact : opts.yTicks?.callback } } },
+        plugins: { legend: { display: datasets.length > 1 && !opts.noLegend, labels: { boxWidth: 12 } }, tooltip: { callbacks: { title: items => esDateFull(items[0].label), label: c => opts.labelFmt ? opts.labelFmt(c) : c.dataset.label } } },
         maintainAspectRatio: false
       }
     });
@@ -338,7 +360,7 @@ function renderAnalysis(d) {
 
   mk("chart-volume", [
     { label: "Volumen", data: a.chart.volumes.map(p => p.value), backgroundColor: "rgba(74,163,255,.35)", borderColor: "rgba(74,163,255,.6)", pointRadius: 0, borderWidth: 1 }
-  ]);
+  ], { yCompact: true, labelFmt: c => `Volumen: ${compact(c.parsed.y)}` });
 
   // desglose por metodología
   const names = { tendencia: "📐 Tendencia", momentum: "🚀 Momentum", reversion: "🔁 Reversión a la media", riesgo: "🛡️ Riesgo/Calidad", volumen: "💧 Flujo de volumen" };
@@ -476,8 +498,8 @@ function renderBacktest(d) {
     options: {
       interaction: { mode: "index", intersect: false },
       elements: { point: { radius: 0 } },
-      scales: { x: { ticks: { maxTicksLimit: 10 } }, y: { grid: { color: "rgba(36,44,68,.8)" } } },
-      plugins: { legend: { display: true }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${(c.parsed.y * 100).toFixed(0)}%` } } },
+      scales: { x: timeScale(), y: { grid: { color: "rgba(36,44,68,.8)" } } },
+      plugins: { legend: { display: true }, tooltip: { callbacks: { title: items => esDateFull(items[0].label), label: c => `${c.dataset.label}: ${(c.parsed.y * 100).toFixed(0)}%` } } },
       maintainAspectRatio: false
     }
   });
