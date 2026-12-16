@@ -533,11 +533,13 @@ async function runBacktest() {
     const d = await res.json();
     if (d.error) throw new Error(d.error);
     const lag = d.stats.executionLagDays === 1 ?" · T+1" :"";
-    const warns = (d.warnings || []).length ?` · ⚠ ${d.warnings.length} aviso(s)` :"";
-    const rank = d.stats.rankingMode ?` · ${d.stats.rankingMode}` : (d.stats.useMom121 ?" · mom121" :"");
-    const ov = d.stats.activeOverlay && d.stats.activeOverlay !== "none" ?` · overlay ${d.stats.activeOverlay}` :"";
-    const reg = d.stats.regimeFilter ?` · régimen±${((d.stats.regimeHysteresis || 0) * 100).toFixed(0)}%` :"";
-    st.textContent =`${d.universeUsed} acciones (universo fijo) · ${d.stats.rebalances} reequilibrios · comisión ${(d.stats.costPct * 100).toFixed(2)}% · buffer ${d.stats.buffer}${rank}${d.stats.portVolTarget ?` · vol. cartera ${(d.stats.portVolTarget * 100).toFixed(0)}%` :""}${ov}${reg}${lag}${warns}`;
+    const warns = (d.warnings || []).length ?` · ${d.warnings.length} avisos` :"";
+    const rankMap = { mom121:" · ranking mom 12-1", "mom121-volAdj":" · ranking mom/vol", multiMethod:" · ranking multi-método" };
+    const rank = rankMap[d.stats.rankingMode] || (d.stats.useMom121 ?" · ranking mom 12-1" :"");
+    const ovMap = { portVol:" · overlay vol. cartera", marketVol:" · overlay vol. mercado", ddBrake:" · overlay freno DD" };
+    const ov = ovMap[d.stats.activeOverlay] ||"";
+    const reg = d.stats.regimeFilter ?` · régimen ±${((d.stats.regimeHysteresis || 0) * 100).toFixed(0)}%` :"";
+    st.textContent =`${d.universeUsed} acciones (universo fijo) · ${d.stats.rebalances} reequilibrios · comisión ${(d.stats.costPct * 100).toFixed(2)}% · buffer ${d.stats.buffer}${rank}${d.stats.portVolTarget && d.stats.activeOverlay !== "portVol" ?` · vol. cartera ${(d.stats.portVolTarget * 100).toFixed(0)}%` :""}${ov}${reg}${lag}${warns}`;
     renderBacktest(d);
     $("backtest-content").style.display ="";
   } catch (e) {
