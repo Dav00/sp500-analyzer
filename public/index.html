@@ -262,27 +262,32 @@
           <option>3</option><option selected>5</option><option>7</option><option>10</option>
         </select>
       </label>
-      <label>Universo:
+      <label>Universo (fijo, no ranking actual):
         <select id="bt-universe">
-          <option value="20">Top 20</option>
-          <option value="40" selected>Top 40</option>
-          <option value="80">Top 80</option>
-          <option value="150">Top 150</option>
-          <option value="300">Top 300</option>
+          <option value="20">20 tickers</option>
+          <option value="40" selected>40 tickers</option>
+          <option value="80">80 tickers</option>
+          <option value="150">150 tickers</option>
+          <option value="300">300 tickers</option>
           <option value="503">Todo el S&P 500 (503)</option>
         </select>
       </label>
       <label>Comisión por cambio: <input id="bt-cost" type="number" step="0.05" min="0" max="1" value="0.1" style="width:70px"> %</label>
       <label>Buffer: <select id="bt-buffer"><option>1</option><option selected>3</option><option>5</option></select></label>
       <label><input id="bt-mom121" type="checkbox" checked> Momentum 12-1</label>
-      <label>P/E máx: <input id="bt-maxpe" type="number" min="3" max="200" placeholder="sin filtro" style="width:90px"></label>
-      <label><input id="bt-ebitda" type="checkbox"> Calidad EBITDA/Deuda </label>
+      <label class="muted" title="Desactivado: P/E actual no es point-in-time">P/E máx: <input id="bt-maxpe" type="number" min="3" max="200" placeholder="desactivado" style="width:90px" disabled></label>
+      <label class="muted" title="Desactivado: EBITDA actual no es point-in-time"><input id="bt-ebitda" type="checkbox" disabled> Calidad EBITDA/Deuda </label>
       <label>Objetivo vol. anual: <input id="bt-voltarget" type="number" step="1" min="5" max="40" placeholder="sin límite" style="width:90px"> %</label>
       <label>Objetivo vol. cartera: <input id="bt-portvolt" type="number" step="1" min="10" max="60" value="35" style="width:70px"> % <span class="muted">(0 = sin límite)</span></label>
       <button id="btn-backtest" class="btn primary"> Ejecutar backtest</button>
-      <button id="btn-optimize" class="btn"> Optimizar Nº acciones</button>
+      <button id="btn-optimize" class="btn"> Explorar N (in-sample)</button>
       <span id="bt-status" class="muted"></span>
     </div>
+    <p class="muted" style="margin:0.5rem 0 0;font-size:0.85rem">
+      Modelo: señal al cierre de T, ejecución en T+1. Universo fijo (primeros N del listado actual; sesgo de supervivencia).
+      Filtros P/E y EBITDA desactivados hasta tener series point-in-time.
+      «Explorar N» barre el mismo periodo: no es validación holdout.
+    </p>
 
     <div id="backtest-content" style="display:none">
       <div class="cards">

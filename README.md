@@ -36,7 +36,7 @@ Pantalla de setups con plan de operación completo (entrada, stop −1,5 ATR, ob
 - Niveles operativos, fundamentales (P/E, capitalización, dividendo)
 
 ### 🧪 Backtesting mensual (multi-metodología)
-Estrategia walk-forward **sin sesgo de anticipación**: cada mes compra las N mejores puntuaciones usando solo datos anteriores. Opciones: nº de acciones, comisiones, buffer de permanencia, momentum 12-1, filtro de P/E, objetivo de volatilidad (ajuste diario). Métricas: CAGR, Sharpe, drawdown, bootstrap del alpha (IC 95% y probabilidad de que el alpha sea real), optimizador de N y comparación vs SPY.
+Estrategia walk-forward: cada mes puntúa con datos hasta el cierre de **T** y ejecuta al cierre de **T+1**. Universo **fijo** (primeros N tickers del listado actual; no el ranking de hoy). Buffer de permanencia sobre tenencias previas. Opciones: nº de acciones, comisiones, momentum 12-1, objetivo de volatilidad. Los filtros P/E y EBITDA/Deuda están **desactivados** (fundamentales actuales no son point-in-time). Métricas: CAGR, Sharpe, drawdown, bootstrap del alpha; «explorar N» es un barrido **in-sample**, no holdout.
 
 ### 📚 Metodología
 | Metodología | Peso | Herramientas |
@@ -69,12 +69,14 @@ sp500-analyzer/
 └── public/                 # dashboard oscuro con Chart.js
 ```
 
-## Resultados verificados (resumen honesto)
+## Resultados y limitaciones
 
-Configuración por defecto actual (momentum 12-1 + objetivo de vol. de cartera 35%, rebalanceo mensual):
-- **Mensual (8 años, universo 40)**: CAGR +23,7% vs SPY +13,0%, Sharpe 0,78 vs 0,56, drawdown −30,1% vs −34,1%
-- **Mensual (10 años, universo completo ~500)**: CAGR +42,9% vs SPY +12,0%, Sharpe 1,14 vs 0,55, drawdown −35,0% vs −34,1% (verificado con `scripts/experiment.mjs`, datos en caché local)
-- **Swing (10 años, umbral ≥70, con costes)**: 54% de acierto, esperanza **+0,58%/operación**; con filtro de régimen +0,65% y drawdown −17,6% vs −22,7%
-- Limitaciones conocidas: sesgo de supervivencia (solo empresas actuales), P/E actual aplicado al histórico en el filtro de valoración, y datos de Yahoo/Stooq pueden contener errores
+Tras endurecer el modelo de ejecución (universo fijo, señal T / trade T+1, buffer real, sin P/E/EBITDA look-ahead), **los CAGR publicados antes no son comparables** y hay que re-medir con `scripts/experiment.mjs`.
+
+Limitaciones que siguen:
+- **Sesgo de supervivencia**: universo = S&P 500 actual (sin delistados)
+- Sin dividendos / total return completo en todas las series
+- Datos Yahoo/Stooq pueden fallar o tener huecos
+- Barridos de parámetros (`experiment.mjs`, explorar N) son in-sample
 
 ⚠️ Proyecto educativo de análisis cuantitativo; **no es asesoramiento financiero**.
