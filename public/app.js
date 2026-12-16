@@ -9,6 +9,7 @@ document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", (
   document.querySelectorAll(".tab, .tabpane").forEach(el => el.classList.remove("active"));
   btn.classList.add("active");
   $(`tab-${btn.dataset.tab}`).classList.add("active");
+  if (btn.dataset.tab === "sectores" && !window._sectorsData) loadSectorWeights();
 }));
 
 Chart.defaults.color ="#8a93a8";
@@ -48,6 +49,130 @@ function badge(advice) {
 function scoreColor(sc) {
   return sc >= 58 ?"#2ecc71" : sc >= 42 ?"#f1c40f" :"#e74c3c";
 }
+
+// ============ PESO POR SECTOR ============
+const SECTOR_COLORS = [
+  "#3b82f6", "#22c55e", "#eab308", "#f97316", "#14b8a6",
+  "#64748b", "#ef4444", "#06b6d4", "#a3e635", "#f43f5e",
+  "#84cc16", "#0ea5e9", "#78716c"
+];
+const fmtCap = v => {
+  if (v == null) return "—";
+  if (v >= 1e12) return `$${(v / 1e12).toFixed(2)}T`;
+  if (v >= 1e9) return `$${(v / 1e9).toFixed(0)}B`;
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(0)}M`;
+  return `$${fmtNum(v, 0)}`;
+};
+
+async function loadSectorWeights(force = false) {
+  const st = $("sectors-status");
+  st.innerHTML = `<span class="loading"><span class="spin">⏳</span> Sumando capitalizaciones del universo (1.ª vez ~1 min)…</span>`;
+  try {
+    const res = await fetch(force ? `/api/sector-weights?_=${Date.now()}` : "/api/sector-weights");
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    window._sectorsData = data;
+    const miss = data.missing ? ` · ${data.missing} sin dato` : "";
+    st.textContent = `${data.covered}/${data.universe} con market cap · ${new Date(data.generated).toLocaleTimeString("es-ES")}${miss}`;
+    renderSectorWeights(data);
+  } catch (e) {
+    st.innerHTML = `<span style="color:var(--red)">Error: ${e.message}</span>`;
+  }
+}
+
+function renderSectorWeights(data) {
+  const sectors = data.sectors || [];
+  const top = sectors[0];
+  $("sectors-summary").innerHTML = `
+    <div class="card"><div class="kpi-label">Cap. cubierta</div><div class="kpi-value" style="font-size:22px">${fmtCap(data.totalCap)}</div></div>
+    <div class="card"><div class="kpi-label">Sectores</div><div class="kpi-value">${sectors.length}</div></div>
+    <div class="card"><div class="kpi-label">Cobertura</div><div class="kpi-value">${data.covered}<span class="kpi-sub"> / ${data.universe}</span></div></div>
+    <div class="card"><div class="kpi-label">Sector dominante</div><div class="kpi-value" style="font-size:18px">${top ? top.sector : "—"}</div>
+      <div class="kpi-sub">${top ? `${(top.weight * 100).toFixed(1)}% · ${fmtCap(top.marketCap)}` : ""}</div></div>`;
+
+  if (window._sectorsChart) window._sectorsChart.destroy();
+  window._sectorsChart = new Chart($("chart-sectors"), {
+    type: "bar",
+    data: {
+      labels: sectors.map(s => s.sector),
+      datasets: [{
+        data: sectors.map(s => +(s.weight * 100).toFixed(2)),
+        backgroundColor: sectors.map((_, i) => SECTOR_COLORS[i % SECTOR_COLORS.length]),
+        borderRadius: 4,
+        barPercentage: 0.75
+      }]
+    },
+    options: {
+      indexAxis: "y",
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => `${c.parsed.x.toFixed(1)}% · ${fmtCap(sectors[c.dataIndex].marketCap)}` } }
+      },
+      scales: {
+        x: { ticks: { callback: v => `${v}%` }, grid: { color: "rgba(36,44,68,.8)" } },
+        y: { ticks: { font: { size: 11 } }, grid: { display: false } }
+      },
+      maintainAspectRatio: false,
+      onClick: (_e, els) => { if (els[0]) showSectorDetail(sectors[els[0].index]); }
+    }
+  });
+
+  $("sectors-tbody").innerHTML = sectors.map((s, i) => `
+    <tr class="sector-row row-click" data-sector-idx="${i}">
+      <td>${i + 1}</td>
+      <td><b>${s.sector}</b></td>
+      <td class="num">${fmtCap(s.marketCap)}</td>
+      <td class="num">
+        <div class="sector-bar">
+          <div class="sector-bar-track"><i style="width:${Math.max(2, s.weight * 100)}%;background:${SECTOR_COLORS[i % SECTOR_COLORS.length]}"></i></div>
+          <span class="sector-bar-pct">${(s.weight * 100).toFixed(1)}%</span>
+        </div>
+      </td>
+      <td class="num">${s.count}</td>
+      <td class="row-go">→</td>
+    </tr>`).join("");
+}
+
+function showSectorDetail(sector) {
+  if (!sector) return;
+  const panel = $("sector-detail-panel");
+  panel.style.display = "";
+  $("sector-detail-title").textContent = sector.sector;
+  $("sector-detail-sub").textContent = `${sector.count} acciones · ${fmtCap(sector.marketCap)} · ${(sector.weight * 100).toFixed(1)}% del universo cubierto`;
+  document.querySelectorAll("#sectors-tbody tr").forEach(tr => {
+    tr.classList.toggle("active", tr.querySelector("b")?.textContent === sector.sector);
+  });
+  const list = sector.holdings || sector.top || [];
+  $("sector-detail-tbody").innerHTML = list.map((r, i) => {
+    const logo = r.domain
+      ? `<img class="td-logo" src="https://www.google.com/s2/favicons?domain=${r.domain}&sz=32" alt="" onerror="this.style.display='none'">`
+      : "";
+    return `<tr class="row-click" data-ticker="${r.ticker}">
+      <td>${i + 1}</td>
+      <td>${logo}<b>${r.ticker}</b> <span class="muted">${r.name}</span></td>
+      <td class="num">${fmtCap(r.marketCap)}</td>
+      <td class="num">${(r.weightInSector * 100).toFixed(1)}%</td>
+      <td class="num">${(r.weightInIndex * 100).toFixed(2)}%</td>
+      <td class="row-go">→</td>
+    </tr>`;
+  }).join("");
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+$("btn-sectors-refresh")?.addEventListener("click", () => loadSectorWeights(true));
+$("sector-detail-close")?.addEventListener("click", () => {
+  $("sector-detail-panel").style.display = "none";
+  document.querySelectorAll("#sectors-tbody tr").forEach(tr => tr.classList.remove("active"));
+});
+$("sectors-tbody")?.addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-sector-idx]");
+  if (!tr || !window._sectorsData) return;
+  showSectorDetail(window._sectorsData.sectors[+tr.dataset.sectorIdx]);
+});
+$("sector-detail-tbody")?.addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-ticker]");
+  if (tr) goAnalyze(tr.dataset.ticker);
+});
 
 // ============ RANKING ============
 async function loadRanking(force = false) {
@@ -158,7 +283,7 @@ function swingKey(r) {
 }
 function swingBadge(r) {
   const key = swingKey(r);
-  const map = { strong:"b-buy2", watch:"b-buy", neutral:"b-hold", avoid:"b-sell", out:"b-sell2" };
+  const map = { strong:"b-buy2", watch:"b-watch", neutral:"b-hold", avoid:"b-sell", out:"b-sell2" };
   return`<span class="badge ${map[key] ||"b-hold"}">${swingLabel(r)}</span>`;
 }
 function swingLogo(r) {
@@ -199,20 +324,22 @@ async function loadSwing() {
     $("swing-summary").innerHTML =`
       <div class="card"><div class="kpi-label">Evaluadas</div><div class="kpi-value">${d.count}</div></div>
       <div class="card"><div class="kpi-label">Fuerte</div><div class="kpi-value pos">${strong}</div></div>
-      <div class="card"><div class="kpi-label">Vigilar</div><div class="kpi-value">${watch}</div></div>
+      <div class="card"><div class="kpi-label">Vigilar</div><div class="kpi-value watch">${watch}</div></div>
       <div class="card"><div class="kpi-label">R/B top-10</div><div class="kpi-value">${avgRR.toFixed(2)}</div></div>`;
 
     const cards = d.top.filter(r => ["strong","watch","neutral"].includes(swingKey(r))).slice(0, 24);
-    $("swing-grid").innerHTML = cards.map(r =>`
-      <button type="button" class="swing-card" data-ticker="${r.ticker}" aria-label="Ver plan de ${r.ticker}">
+    $("swing-grid").innerHTML = cards.map(r => {
+      const key = swingKey(r);
+      return`<button type="button" class="swing-card sk-${key}" data-ticker="${r.ticker}" aria-label="Ver plan de ${r.ticker}">
         <div class="swing-card-top">
           <div class="swing-card-id">${swingLogo(r)}<div><b>${r.ticker}</b><span class="muted">${r.name}</span></div></div>
-          <div class="swing-score" style="color:${scoreColor(r.score)}">${Math.round(r.score)}<small>${swingLabel(r)}</small></div>
+          <div class="swing-score sk-${key}">${Math.round(r.score)}<small>${swingLabel(r)}</small></div>
         </div>
         ${ladderHTML(r)}
         <div class="swing-tags">${(r.tags || []).slice(0, 3).map(t =>`<span class="swing-tag">${t}</span>`).join("")}</div>
-        <div class="swing-card-foot"><span>${r.horizon ||"2–6 semanas"}</span><span>R/B <b>${r.rr.toFixed(2)}</b></span></div>
-      </button>`).join("");
+        <div class="swing-card-foot"><span>${r.horizon ||"2–6 semanas"}</span><span>R/B <b>${r.rr.toFixed(2)}</b> · ${swingBadge(r)}</span></div>
+      </button>`;
+    }).join("");
     window._swingData = d.top;
     $("swing-detail-panel").style.display ="none";
   } catch (e) {
@@ -497,14 +624,14 @@ function renderAnalysis(d) {
   $("fundamentals").innerHTML = a.fundamentals ?`
     <div class="statline"><span class="muted">P/E (trailing)</span><b>${fmtNum(a.fundamentals.trailingPE)}</b></div>
     <div class="statline"><span class="muted">P/E (forward)</span><b>${fmtNum(a.fundamentals.forwardPE)}</b></div>
-    <div class="statline"><span class="muted">Capitalización</span><b>$${(a.fundamentals.marketCap / 1e9).toFixed(0)}B</b></div>
+    <div class="statline"><span class="muted">Capitalización</span><b>${a.fundamentals.marketCap != null ?`$${(a.fundamentals.marketCap / 1e9).toFixed(0)}B` :"—"}</b></div>
     <div class="statline"><span class="muted">Rendimiento dividendo</span><b>${a.fundamentals.dividendYield != null ? fmtPct(a.fundamentals.dividendYield * 100) :"—"}</b></div>
     <div class="statline"><span class="muted">Sector</span><b>${a.fundamentals.sector ??"—"}</b></div>
     ${a.fundamentals.ebitda ?`
     <div class="statline"><span class="muted">EBITDA (TTM)</span><b>$${(a.fundamentals.ebitda / 1e9).toFixed(2)}B</b></div>
     <div class="statline"><span class="muted">Deuda total</span><b>$${(a.fundamentals.totalDebt / 1e9).toFixed(2)}B</b></div>
     <div class="statline"><span class="muted">EBITDA / Deuda</span><b style="color:${a.fundamentals.ebitdaDebt >= 1 ?"var(--green)" : a.fundamentals.ebitdaDebt >= 0.4 ?"var(--yellow)" :"var(--red)"}">${a.fundamentals.ebitdaDebt.toFixed(2)}x ${a.fundamentals.ebitdaDebt >= 1 ?" paga su deuda con <1 año de EBITDA" : a.fundamentals.ebitdaDebt >= 0.4 ?" apalancamiento moderado" :" deuda muy alta vs EBITDA"}</b></div>` :""}
-    <div class="method-note" style="margin-top:10px"> Valoración: <b>${a.fundamentals.note}</b> (P/E ${fmtNum(a.fundamentals.trailingPE)} vs S&P500 ≈ 22)</div>`
+    <div class="method-note" style="margin-top:10px"> Valoración: <b>${a.fundamentals.note}</b>${a.fundamentals.trailingPE != null ?` (P/E ${fmtNum(a.fundamentals.trailingPE)} vs S&P500 ≈ 22)` :""}</div>`
     :`<p class="muted">Datos fundamentales no disponibles para este valor en este momento.</p>`;
 
   const ind = a.indicators;

@@ -1,7 +1,7 @@
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
-import { getHistory, getFundamentals } from "./lib/data.js";
+import { getHistory, getFundamentals, getMarketCap } from "./lib/data.js";
 import { analyzeSeries } from "./lib/analysis.js";
 import { profileAnalysis, scenarioText } from "./lib/profile.js";
 import { backtest } from "./lib/backtest.js";
@@ -25,12 +25,12 @@ app.use(express.static(path.join(__dirname, "public")));
 // ============ Cache en memoria (1 hora) ============
 const cache = new Map();
 const TTL = 60 * 60 * 1000;
-const getCache = k => {
+const getCache = (k, ttl = TTL) => {
   const e = cache.get(k);
-  if (e && Date.now() - e.t < TTL) return e.v;
+  if (e && Date.now() - e.t < (e.ttl ?? ttl)) return e.v;
   return null;
 };
-const setCache = (k, v) => cache.set(k, { t: Date.now(), v });
+const setCache = (k, v, ttl = TTL) => cache.set(k, { t: Date.now(), v, ttl });
 
 const mapWithPct = (arr, dates, decimals = 2) => arr.map((v, i) => ({
   date: dates[i],
@@ -70,12 +70,18 @@ app.get("/api/analysis/:ticker", async (req, res) => {
       }
     } catch { /* el perfil es opcional */ }
 
-    // Puntuacion de valoracion fundamental (P/E relativo al SP500 ~22)
+    // Puntuacion de valoracion fundamental (P/E relativo al SP500 ~22).
+    // No exigir trailingPE: en Render a veces solo llegan objetivos (Nasdaq/Finnhub).
     let fundamental = null;
-    if (fund?.trailingPE) {
+    if (fund) {
       const pe = fund.trailingPE;
-      const peScore = Math.max(-100, Math.min(100, (22 - pe) / 22 * 100));
-      fundamental = { ...fund, score: Math.round(peScore), note: pe < 15 ? "Barato vs mercado" : pe > 35 ? "Cara vs mercado" : "En linea con el mercado" };
+      const peScore = pe != null
+        ? Math.round(Math.max(-100, Math.min(100, (22 - pe) / 22 * 100)))
+        : null;
+      const note = pe == null
+        ? "Sin P/E disponible"
+        : pe < 15 ? "Barato vs mercado" : pe > 35 ? "Cara vs mercado" : "En linea con el mercado";
+      fundamental = { ...fund, score: peScore, note };
     }
 
     const dates = hist.dates.slice(-750);
@@ -87,14 +93,14 @@ app.get("/api/analysis/:ticker", async (req, res) => {
       fundamentals: fundamental,
       profile: profileData,
       logo: logoUrl(ticker) || `https://placehold.co/64x64/1a2135/8a93a8?text=${encodeURIComponent(ticker.slice(0, 2))}`,
-      targets: fundamental ? {
-        mean: fundamental.targetMean,
-        high: fundamental.targetHigh,
-        low: fundamental.targetLow,
-        analysts: fundamental.analysts,
-        upside: fundamental.targetMean ? fundamental.targetMean / analysis.price - 1 : null,
-        consensus: consensusLabel(fundamental.recommendationMean),
-        consensusMean: fundamental.recommendationMean
+      targets: fund?.targetMean != null ? {
+        mean: fund.targetMean,
+        high: fund.targetHigh,
+        low: fund.targetLow,
+        analysts: fund.analysts,
+        upside: analysis.price ? fund.targetMean / analysis.price - 1 : null,
+        consensus: consensusLabel(fund.recommendationMean),
+        consensusMean: fund.recommendationMean
       } : null,
       chart: {
         dates,
@@ -168,6 +174,91 @@ app.get("/api/ranking", async (req, res) => {
     results.sort((a, b) => b.score - a.score);
     const out = { generated: new Date().toISOString(), count: results.length, ranking: results };
     setCache(key, out);
+    res.json(out);
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+// Peso por sector GICS según capitalización de mercado del universo S&P 500
+app.get("/api/sector-weights", async (req, res) => {
+  try {
+    const force = req.query._ != null;
+    const key = "sector-weights";
+    const SECTOR_TTL = 6 * 60 * 60 * 1000;
+    if (!force) {
+      const cached = getCache(key, SECTOR_TTL);
+      if (cached) return res.json(cached);
+    }
+
+    const tickers = TICKERS;
+    const rows = [];
+    const missing = [];
+    const CONC = 10;
+    let idx = 0;
+    async function worker() {
+      while (idx < tickers.length) {
+        const t = tickers[idx++];
+        try {
+          const marketCap = await getMarketCap(t);
+          rows.push({
+            ticker: t,
+            name: NAMES[t] || t,
+            sector: SECTORS[t] || "Sin sector",
+            marketCap,
+            domain: DOMAINS[t] || null
+          });
+        } catch {
+          missing.push(t);
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: CONC }, worker));
+
+    const totalCap = rows.reduce((s, r) => s + r.marketCap, 0);
+    const bySector = new Map();
+    for (const r of rows) {
+      if (!bySector.has(r.sector)) bySector.set(r.sector, []);
+      bySector.get(r.sector).push(r);
+    }
+
+    const sectors = [...bySector.entries()].map(([sector, list]) => {
+      list.sort((a, b) => b.marketCap - a.marketCap);
+      const marketCap = list.reduce((s, r) => s + r.marketCap, 0);
+      return {
+        sector,
+        marketCap,
+        weight: totalCap > 0 ? marketCap / totalCap : 0,
+        count: list.length,
+        top: list.slice(0, 8).map(r => ({
+          ticker: r.ticker,
+          name: r.name,
+          domain: r.domain,
+          marketCap: r.marketCap,
+          weightInSector: marketCap > 0 ? r.marketCap / marketCap : 0,
+          weightInIndex: totalCap > 0 ? r.marketCap / totalCap : 0
+        })),
+        holdings: list.map(r => ({
+          ticker: r.ticker,
+          name: r.name,
+          domain: r.domain,
+          marketCap: r.marketCap,
+          weightInSector: marketCap > 0 ? r.marketCap / marketCap : 0,
+          weightInIndex: totalCap > 0 ? r.marketCap / totalCap : 0
+        }))
+      };
+    }).sort((a, b) => b.marketCap - a.marketCap);
+
+    const out = {
+      generated: new Date().toISOString(),
+      universe: tickers.length,
+      covered: rows.length,
+      missing: missing.length,
+      missingTickers: missing.slice(0, 40),
+      totalCap,
+      sectors
+    };
+    setCache(key, out, SECTOR_TTL);
     res.json(out);
   } catch (e) {
     res.status(502).json({ error: e.message });

@@ -18,6 +18,7 @@
   </div>
   <nav>
     <button class="tab active" data-tab="ranking"> Ranking</button>
+    <button class="tab" data-tab="sectores"> Peso por sector</button>
     <button class="tab" data-tab="swing"> Corto plazo</button>
     <button class="tab" data-tab="analisis"> Análisis de acción</button>
     <button class="tab" data-tab="backtest"> Backtesting</button>
@@ -51,12 +52,61 @@
     <div class="cards" id="rank-summary"></div>
     <div class="panel">
       <h2>Ranking multi-metodología del universo S&P 500</h2>
+      <div class="table-scroll">
       <table id="rank-table">
         <thead>
           <tr><th>#</th><th>Acción</th><th>Sector</th><th>β</th><th>Precio</th><th>Puntuación</th><th>Señal</th><th>RSI</th><th>3m</th><th>12m</th><th>Vol anual</th><th></th></tr>
         </thead>
         <tbody id="rank-tbody"></tbody>
       </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PESO POR SECTOR ================= -->
+  <section id="tab-sectores" class="tabpane">
+    <div class="toolbar">
+      <button id="btn-sectors-refresh" class="btn primary">Actualizar pesos</button>
+      <span id="sectors-status" class="muted"></span>
+    </div>
+    <p class="muted" style="margin:0 0 14px;max-width:70ch">
+      Peso de cada sector GICS según la <b>capitalización de mercado</b> de los componentes del universo S&P 500.
+      No es el peso oficial del índice (flotante ajustado), sino la suma de market caps de las empresas listadas.
+    </p>
+    <div class="cards" id="sectors-summary"></div>
+    <div class="grid-2">
+      <div class="panel">
+        <h2>Distribución por capitalización</h2>
+        <div class="chartbox" style="height:340px"><canvas id="chart-sectors"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Sectores ordenados por peso</h2>
+        <div class="table-scroll">
+          <table id="sectors-table">
+            <thead>
+              <tr><th>#</th><th>Sector</th><th class="num">Cap.</th><th class="num">Peso</th><th class="num">Nº</th><th></th></tr>
+            </thead>
+            <tbody id="sectors-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="panel" id="sector-detail-panel" style="display:none">
+      <div class="swing-plan-head">
+        <div>
+          <h2 id="sector-detail-title" style="margin:0">Sector</h2>
+          <p id="sector-detail-sub" class="muted" style="margin:4px 0 0"></p>
+        </div>
+        <button type="button" class="btn" id="sector-detail-close">Cerrar</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Acción</th><th class="num">Cap.</th><th class="num">% sector</th><th class="num">% universo</th><th></th></tr>
+          </thead>
+          <tbody id="sector-detail-tbody"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -326,20 +376,24 @@
         </div>
         <div class="panel">
           <h2>Últimas carteras seleccionadas</h2>
+          <div class="table-scroll">
           <table id="bt-holdings">
             <thead><tr><th>Fecha reequilibrio</th><th>Acciones elegidas (puntuación)</th></tr></thead>
             <tbody id="bt-holdings-tbody"></tbody>
           </table>
+          </div>
         </div>
       </div>
     </div>
 
     <div class="panel" id="optimize-panel" style="display:none">
       <h2> Optimización del nº de acciones en cartera (N = 2…10, con comisiones del 0,1%)</h2>
+      <div class="table-scroll">
       <table>
         <thead><tr><th>Nº acciones</th><th>Retorno total</th><th>CAGR</th><th>Sharpe</th><th>Vol anual</th><th>Máx. DD</th><th>CAGR SPY</th><th>Alpha</th></tr></thead>
         <tbody id="opt-tbody"></tbody>
       </table>
+      </div>
       <p class="muted" style="margin-top:10px"> Elegir N por máximo Sharpe en el pasado tiene riesgo de sobreajuste; prioriza la zona de valores estables, no el máximo puntual. La casilla <b>Calidad EBITDA/Deuda</b> pondera el ratio EBITDA (TTM) / deuda total en la selección (ratio ≥ 1 = paga toda su deuda con menos de un año de EBITDA). Como Yahoo solo ofrece el dato TTM actual, se aplica a todo el histórico: es un filtro con ligero sesgo de anticipación, tómalo como indicativo.</p>
     </div>
     </div>
@@ -350,6 +404,7 @@
     <div class="panel">
       <h2>Cómo funciona el análisis multi-metodología</h2>
       <p>La puntuación de cada acción es la media ponderada de cinco metodologías de análisis, cada una con su propia escala (−100 muy pesimista … +100 muy optimista) y luego normalizada a 0-100:</p>
+      <div class="table-scroll">
       <table>
         <thead><tr><th>Metodología</th><th>Peso</th><th>Qué analiza</th></tr></thead>
         <tbody>
@@ -361,6 +416,7 @@
           <tr><td> <b>Fundamental (informativo)</b></td><td>—</td><td>P/E, capitalización y dividendo vía Yahoo Finance; se muestra como contexto, no entra en el compuesto por disponibilidad limitada.</td></tr>
         </tbody>
       </table>
+      </div>
       <p class="muted" style="margin-top:12px"> <b>Aviso:</b> esto es una herramienta educativa de análisis cuantitativo, no asesoramiento financiero personal. Los datos provienen de Yahoo Finance (con respaldo de Stooq) y pueden contener errores.</p>
     </div>
     <div class="panel">
@@ -375,7 +431,7 @@
   </section>
 </main>
 
-<footer class="muted">SP500 Analyzer · datos: Yahoo Finance / Stooq · proyecto educativo, no es asesoramiento financiero</footer>
+<footer class="muted">SP500 Analyzer · datos: Yahoo Finance / Stooq / Nasdaq · proyecto educativo, no es asesoramiento financiero</footer>
 
 <script src="app.js"></script>
 </body>
