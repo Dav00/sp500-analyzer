@@ -24,8 +24,8 @@ npm.cmd start        # → http://localhost:3000
 ### 🏆 Ranking (497 valores)
 Analiza todo el S&P 500 y lo ordena por puntuación compuesta (0-100): señal (COMPRAR FUERTE → VENDER FUERTE), logo de la empresa, RSI, retornos a 3/12 meses y volatilidad.
 
-### ⚡ Corto plazo (swing, 2-6 semanas)
-Pantalla de setups con plan de operación completo (entrada, stop −1,5 ATR, objetivo +3 ATR, ratio R/B, gatillos: cruce MACD, rebote en soporte, volumen alcista). Incluye **backtest propio** (10 años, ~18.000 señales) con métricas de % acierto, esperanza por operación tras costes, filtro de régimen (SPY sobre SMA200), cartera de 20 ranuras y diagnóstico de esperanza por tramo de puntuación.
+### ⚡ Corto plazo (swing, 2–6 semanas)
+Escaneo visual en tarjetas: score, etiqueta (Fuerte / Vigilar), escalera stop→entrada→objetivo y gatillos. Al pulsar una tarjeta se abre el **plan** (R/B, barras de factores, pasos). El backtest histórico queda plegado en «Historial del setup» (opcional).
 
 ### 🔍 Análisis de acción
 10 años de historial diario (Yahoo Finance con respaldo de Stooq):

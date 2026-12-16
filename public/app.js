@@ -144,85 +144,155 @@ function goAnalyze(ticker) {
 }
 
 // ============ CORTO PLAZO (SWING) ============
+function swingLabel(r) {
+  return r.setupLabel || ({
+    "COMPRA CORTO PLAZO":"Fuerte","COMPRA VIGILAR":"Vigilar",
+    "NEUTRO":"Neutro","EVITAR":"Evitar","FUERA":"Fuera"
+  })[r.setup] || r.setup;
+}
+function swingKey(r) {
+  return r.setupKey || ({
+    "COMPRA CORTO PLAZO":"strong","COMPRA VIGILAR":"watch",
+    "NEUTRO":"neutral","EVITAR":"avoid","FUERA":"out"
+  })[r.setup] || "neutral";
+}
+function swingBadge(r) {
+  const key = swingKey(r);
+  const map = { strong:"b-buy2", watch:"b-buy", neutral:"b-hold", avoid:"b-sell", out:"b-sell2" };
+  return`<span class="badge ${map[key] ||"b-hold"}">${swingLabel(r)}</span>`;
+}
+function swingLogo(r) {
+  if (!r.domain) return"";
+  return`<img class="td-logo" src="https://www.google.com/s2/favicons?domain=${r.domain}&sz=32" alt="" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://icons.duckduckgo.com/ip3/${r.domain}.ico'}else{this.style.display='none'}">`;
+}
+function ladderHTML(r) {
+  const stop = r.stop, entry = r.entry, target = r.target;
+  const span = Math.max(target - stop, 1e-9);
+  const pct = v => Math.max(4, Math.min(96, ((v - stop) / span) * 100));
+  const risk = ((entry - stop) / entry) * 100;
+  const reward = ((target - entry) / entry) * 100;
+  return`<div class="swing-ladder" aria-hidden="true">
+    <div class="swing-ladder-track"></div>
+    <div class="swing-ladder-mark stop" style="left:${pct(stop)}%"><div class="lbl">Stop</div><div class="val neg">−${risk.toFixed(1)}%</div></div>
+    <div class="swing-ladder-mark entry" style="left:${pct(entry)}%"><div class="lbl">Entrada</div><div class="val">$${fmtNum(entry, 0)}</div></div>
+    <div class="swing-ladder-mark target" style="left:${pct(target)}%"><div class="lbl">Objetivo</div><div class="val pos">+${reward.toFixed(1)}%</div></div>
+  </div>`;
+}
+function factorBar(label, value) {
+  const v = Math.max(0, Math.min(100, value ?? 0));
+  const color = v >= 60 ?"var(--green)" : v >= 45 ?"var(--yellow)" :"var(--red)";
+  return`<div class="swing-factor"><span>${label}</span><div class="swing-factor-bar"><i style="width:${v}%;background:${color}"></i></div><b>${Math.round(v)}</b></div>`;
+}
+
 async function loadSwing() {
   const st = $("swing-status");
-  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Escaneando 497 acciones buscando setups… (~1 min la primera vez)</span>`;
+  $("swing-empty").style.display ="none";
+  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Escaneando setups…</span>`;
   try {
     const res = await fetch(`/api/swing?_=${Date.now()}`);
     const d = await res.json();
     if (d.error) throw new Error(d.error);
-    st.textContent =`${d.count} evaluadas · ${d.buys} con setup de compra · ${new Date(d.generated).toLocaleTimeString("es-ES")}`;
-    const strong = d.top.filter(r => r.setup ==="COMPRA CORTO PLAZO").length;
-    const watch = d.top.filter(r => r.setup ==="COMPRA VIGILAR").length;
-    const avgRR = d.top.slice(0, 10).reduce((s, r) => s + r.rr, 0) / Math.min(10, d.top.length);
+    const strong = d.top.filter(r => swingKey(r) ==="strong").length;
+    const watch = d.top.filter(r => swingKey(r) ==="watch").length;
+    const avgRR = d.top.slice(0, 10).reduce((s, r) => s + r.rr, 0) / Math.min(10, d.top.length || 1);
+    st.textContent =`${d.count} evaluadas · ${strong + watch} priorizadas · ${new Date(d.generated).toLocaleTimeString("es-ES")}`;
     $("swing-summary").innerHTML =`
-      <div class="card"><div class="kpi-label">Acciones evaluadas</div><div class="kpi-value">${d.count}</div></div>
-      <div class="card"><div class="kpi-label">Setups de compra</div><div class="kpi-value pos">${d.buys}</div></div>
-      <div class="card"><div class="kpi-label">Compra fuerte / vigilar</div><div class="kpi-value">${strong} / ${watch}</div></div>
-      <div class="card"><div class="kpi-label">R/B medio del top-10</div><div class="kpi-value">${avgRR.toFixed(2)}</div></div>`;
+      <div class="card"><div class="kpi-label">Evaluadas</div><div class="kpi-value">${d.count}</div></div>
+      <div class="card"><div class="kpi-label">Fuerte</div><div class="kpi-value pos">${strong}</div></div>
+      <div class="card"><div class="kpi-label">Vigilar</div><div class="kpi-value">${watch}</div></div>
+      <div class="card"><div class="kpi-label">R/B top-10</div><div class="kpi-value">${avgRR.toFixed(2)}</div></div>`;
 
-    $("swing-tbody").innerHTML = d.top.map((r, i) =>`
-      <tr>
-        <td>${i + 1}</td>
-        <td>${r.domain ?`<img class="td-logo" src="https://www.google.com/s2/favicons?domain=${r.domain}&sz=32" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='https://icons.duckduckgo.com/ip3/${r.domain}.ico'}else{this.style.display='none'}">` :""}<b>${r.ticker}</b> <span class="muted">${r.name}</span></td>
-        <td>${swingBadge(r.setup)}</td>
-        <td class="num">$${fmtNum(r.entry)}</td>
-        <td class="num neg">$${fmtNum(r.stop)}</td>
-        <td class="num pos">$${fmtNum(r.target)}</td>
-        <td class="num">${r.rr.toFixed(2)}</td>
-        <td><span class="muted">${r.tags.join(" ·")}</span></td>
-        <td><button class="btn" onclick="showSwingDetail('${r.ticker}')"></button></td>
-      </tr>`).join("");
+    const cards = d.top.filter(r => ["strong","watch","neutral"].includes(swingKey(r))).slice(0, 24);
+    $("swing-grid").innerHTML = cards.map(r =>`
+      <button type="button" class="swing-card" data-ticker="${r.ticker}" aria-label="Ver plan de ${r.ticker}">
+        <div class="swing-card-top">
+          <div class="swing-card-id">${swingLogo(r)}<div><b>${r.ticker}</b><span class="muted">${r.name}</span></div></div>
+          <div class="swing-score" style="color:${scoreColor(r.score)}">${Math.round(r.score)}<small>${swingLabel(r)}</small></div>
+        </div>
+        ${ladderHTML(r)}
+        <div class="swing-tags">${(r.tags || []).slice(0, 3).map(t =>`<span class="swing-tag">${t}</span>`).join("")}</div>
+        <div class="swing-card-foot"><span>${r.horizon ||"2–6 semanas"}</span><span>R/B <b>${r.rr.toFixed(2)}</b></span></div>
+      </button>`).join("");
     window._swingData = d.top;
+    $("swing-detail-panel").style.display ="none";
   } catch (e) {
     st.innerHTML =`<span style="color:var(--red)">Error: ${e.message}</span>`;
   }
 }
 
-function swingBadge(setup) {
-  const map = {
-"COMPRA CORTO PLAZO":"b-buy2","COMPRA VIGILAR":"b-buy",
-"NEUTRO":"b-hold","EVITAR":"b-sell","FUERA":"b-sell2"
-  };
-  return`<span class="badge ${map[setup] ||"b-hold"}">${setup}</span>`;
-}
-
 function showSwingDetail(ticker) {
   const r = (window._swingData || []).find(x => x.ticker === ticker);
   if (!r) return;
+  document.querySelectorAll(".swing-card").forEach(c => c.classList.toggle("active", c.dataset.ticker === ticker));
+  const f = r.factors || {};
   $("swing-detail-panel").style.display ="";
-  $("swing-detail-title").textContent =` ${r.ticker} — ${r.name} · ${r.setup} · ${r.horizon}`;
-  $("swing-detail").innerHTML = r.checklist.map(c =>`<div class="method-note">${c}</div>`).join("") +
-`<p class="muted" style="margin-top:8px">Plan tipo: entrar cerca de $${fmtNum(r.entry)}, stop en $${fmtNum(r.stop)} (${((1 - r.stop / r.entry) * 100).toFixed(1)}%), tomar beneficios en $${fmtNum(r.target)} (+${((r.target / r.entry - 1) * 100).toFixed(1)}%). Si el stop salta, la pérdida esperada es la mitad de la ganancia objetivo (R/B ${r.rr.toFixed(2)}).</p>`;
-  $("swing-detail-panel").scrollIntoView({ behavior:"smooth" });
+  $("swing-detail-title").textContent =`${r.ticker} · ${swingLabel(r)}`;
+  $("swing-detail-sub").textContent =`${r.name} · ${r.horizon ||"2–6 semanas"}${r.horizonNote ?` (${r.horizonNote})` :""}`;
+  $("swing-detail").innerHTML =`
+    <div class="swing-plan-grid">
+      <div class="swing-rr-box">
+        <div class="muted">Plan de riesgo</div>
+        <div class="big-rr">R/B ${r.rr.toFixed(2)}</div>
+        ${ladderHTML(r)}
+        <div class="swing-rr-row"><span>Stop</span><b class="neg">$${fmtNum(r.stop)} (${fmtPct(-((r.entry - r.stop) / r.entry) * 100)})</b></div>
+        <div class="swing-rr-row"><span>Entrada</span><b>$${fmtNum(r.entry)}</b></div>
+        <div class="swing-rr-row"><span>Objetivo</span><b class="pos">$${fmtNum(r.target)} (${fmtPct(((r.target / r.entry) - 1) * 100)})</b></div>
+        <ol class="swing-steps">
+          <li><span class="n">1</span><span>Entrar cerca de $${fmtNum(r.entry)}</span></li>
+          <li><span class="n">2</span><span>Colocar stop en $${fmtNum(r.stop)}</span></li>
+          <li><span class="n">3</span><span>Tomar beneficios en $${fmtNum(r.target)}</span></li>
+        </ol>
+      </div>
+      <div>
+        <div class="swing-factors">
+          ${factorBar("Tendencia", f.trend)}
+          ${factorBar("Ciclo RSI", f.cycle)}
+          ${factorBar("Gatillo", f.trigger)}
+          ${factorBar("R/B", f.rr)}
+        </div>
+        <div class="swing-tags" style="margin-top:12px">${(r.tags || []).map(t =>`<span class="swing-tag">${t}</span>`).join("")}</div>
+        <p class="muted" style="margin:12px 0 0;font-size:12.5px">Filtro educativo: acierto histórico típico ~45–55%. La ventaja viene del R/B, no de predecir cada movimiento.</p>
+        <button class="btn" style="margin-top:10px" onclick="goAnalyze('${r.ticker}')">Ver análisis completo</button>
+      </div>
+    </div>`;
+  $("swing-detail-panel").scrollIntoView({ behavior:"smooth", block:"nearest" });
 }
 
 $("btn-swing").addEventListener("click", loadSwing);
+$("swing-grid").addEventListener("click", e => {
+  const card = e.target.closest(".swing-card");
+  if (card) showSwingDetail(card.dataset.ticker);
+});
+$("swing-detail-close").addEventListener("click", () => {
+  $("swing-detail-panel").style.display ="none";
+  document.querySelectorAll(".swing-card.active").forEach(c => c.classList.remove("active"));
+});
+$("swing-empty").style.display ="";
 
-// ---- Backtest de swing ----
+// ---- Backtest de swing (secundario) ----
 async function runSwingBacktest() {
   $("sbt-content").style.display ="none";
   const st = $("sbt-status");
-  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Simulando miles de operaciones históricas… (~2 min la primera vez)</span>`;
+  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Simulando historial…</span>`;
   try {
     const res = await fetch(`/api/swing-backtest?threshold=${$("sbt-threshold").value}&years=${$("sbt-years").value}&regime=${$("sbt-regime").checked ? 1 : 0}&cost=${($("sbt-cost").value || 0) / 100}&_=${Date.now()}`);
     const d = await res.json();
     if (d.error) throw new Error(d.error);
-    if (!d.stats) { st.innerHTML =`<span style="color:var(--red)">No hubo señales con ese umbral.</span>`; return; }
-    st.textContent =`${d.stats.totalTrades} operaciones simuladas · ${d.universeUsed} acciones · ${d.stats.years} años`;
+    if (!d.stats) { st.innerHTML =`<span style="color:var(--red)">Sin señales con ese umbral.</span>`; return; }
     const s = d.stats;
+    st.textContent =`${s.totalTrades} ops · ${d.universeUsed} acciones · ${s.years} años`;
     $("sbt-cards").innerHTML =`
-      <div class="card"><div class="kpi-label">Operaciones</div><div class="kpi-value">${s.totalTrades}</div><div class="kpi-sub">duración media ${s.avgDays.toFixed(1)} días (mediana ${s.medDays})</div></div>
-      <div class="card"><div class="kpi-label">% de acierto</div><div class="kpi-value">${(s.winRate * 100).toFixed(1)}%</div><div class="kpi-sub">objetivo alcanzado vs stop</div></div>
-      <div class="card"><div class="kpi-label">Ganancia media / pérdida media</div><div class="kpi-value" style="font-size:20px"><span class="pos">+${(s.avgWin * 100).toFixed(2)}%</span> / <span class="neg">${(s.avgLoss * 100).toFixed(2)}%</span></div></div>
-      <div class="card"><div class="kpi-label">Esperanza por operación</div><div class="kpi-value ${s.expectancy > 0 ?"pos" :"neg"}">${(s.expectancy * 100).toFixed(2)}%</div><div class="kpi-sub">${s.expectancy > 0 ?"positiva: el setup tiene ventaja estadística" :"negativa: el setup NO tiene ventaja"}</div></div>`;
+      <div class="card"><div class="kpi-label">Operaciones</div><div class="kpi-value">${s.totalTrades}</div><div class="kpi-sub">media ${s.avgDays.toFixed(0)} días</div></div>
+      <div class="card"><div class="kpi-label">Acierto</div><div class="kpi-value">${(s.winRate * 100).toFixed(0)}%</div></div>
+      <div class="card"><div class="kpi-label">Win / Loss medio</div><div class="kpi-value" style="font-size:18px"><span class="pos">+${(s.avgWin * 100).toFixed(1)}%</span> / <span class="neg">${(s.avgLoss * 100).toFixed(1)}%</span></div></div>
+      <div class="card"><div class="kpi-label">Esperanza / op.</div><div class="kpi-value ${s.expectancy > 0 ?"pos" :"neg"}">${(s.expectancy * 100).toFixed(2)}%</div></div>`;
 
     if (window.chart_swing_eq_obj) window.chart_swing_eq_obj.destroy();
     window.chart_swing_eq_obj = new Chart($("chart-swing-equity"), {
       type:"line",
       data: {
         labels: d.equity.map(p => p.date),
-        datasets: [{ label:"Capital compuesto", data: d.equity.map(p => p.value), borderColor:"#7c5cff", borderWidth: 2, pointRadius: 0, tension: .1 }]
+        datasets: [{ label:"Capital", data: d.equity.map(p => p.value), borderColor:"#3b82f6", borderWidth: 2, pointRadius: 0, tension: .1 }]
       },
       options: {
         elements: { point: { radius: 0 } },
@@ -233,30 +303,17 @@ async function runSwingBacktest() {
     });
 
     const reasons = Object.entries(s.reasons).sort((a, b) => b[1] - a[1]);
-    const labels = {"objetivo":" Objetivo alcanzado","stop":" Stop ejecutado","tiempo":"⏱ Cierre por tiempo","stop (ambos el mismo dia)":" Stop y objetivo el mismo día (se asume stop)" };
+    const labels = { objetivo:"Objetivo", stop:"Stop", tiempo:"Por tiempo", "stop (ambos el mismo dia)":"Stop (empate)" };
     $("sbt-reasons").innerHTML = reasons.map(([k, v]) =>
-`<div class="statline"><span>${labels[k] || k}</span><b>${v} (${(v / s.totalTrades * 100).toFixed(0)}%)</b></div>`).join("");
-
+      `<div class="statline"><span>${labels[k] || k}</span><b>${v} (${(v / s.totalTrades * 100).toFixed(0)}%)</b></div>`).join("");
     $("sbt-years-tbody").innerHTML = Object.entries(s.byYear).map(([y, v]) =>`
       <tr><td>${y}</td><td class="num">${v.n}</td><td class="num">${(v.wins / v.n * 100).toFixed(0)}%</td><td class="num ${cls(v.ret)}">${fmtPct(v.ret * 100)}</td></tr>`).join("");
-
     $("sbt-buckets-tbody").innerHTML = s.buckets.map(b =>`
-      <tr>
-        <td>${b.lo}–${b.hi}</td>
-        <td class="num">${b.n}</td>
-        <td class="num">${(b.winRate * 100).toFixed(0)}%</td>
-        <td class="num ${cls(b.expectancy)}">${fmtPct(b.expectancy * 100, 2)}</td>
-      </tr>`).join("");
+      <tr><td>${b.lo}–${b.hi}</td><td class="num">${b.n}</td><td class="num">${(b.winRate * 100).toFixed(0)}%</td><td class="num ${cls(b.expectancy)}">${fmtPct(b.expectancy * 100, 2)}</td></tr>`).join("");
 
     $("sbt-verdict").innerHTML = s.expectancy > 0.002
-      ?` <b>El setup tuvo ventaja estadística histórica:</b> ${(s.expectancy * 100).toFixed(2)}% de esperanza media por operación en ${s.totalTrades} señales${s.costPct ?` (ya descontando ${(s.costPct * 200).toFixed(2)}% de costes por entrada+salida)` :""}. Con una cartera de ${s.eqStats.slots} posiciones se ejecutaron ${s.eqStats.taken} (${s.eqStats.skipped} descartadas por falta de ranura), compuesto final ${(s.equityFinal * 100).toFixed(0)}% y máximo drawdown ${(s.maxDD * 100).toFixed(1)}%.`
-      :` <b>Sin ventaja estadística clara:</b> la esperanza media por operación fue de ${(s.expectancy * 100).toFixed(2)}% tras costes. Con este umbral y periodo, el setup por sí solo no habría sido rentable.`;
-
-    // comparativa del filtro de régimen
-    if (s.noRegimeStats && s.regimeStats && !s.regimeFilter) {
-      const nr = s.noRegimeStats, rg = s.regimeStats;
-      $("sbt-verdict").innerHTML +=`<br> <b>Efecto del filtro de régimen</b> (SPY sobre SMA200): esperanza ${(nr.expectancy * 100).toFixed(2)}% sin filtro vs <b>${(rg.expectancy * 100).toFixed(2)}%</b> con filtro (${rg.n} operaciones, acierto ${(rg.winRate * 100).toFixed(1)}% vs ${(nr.winRate * 100).toFixed(1)}%).`;
-    }
+      ?`<b>Ventaja histórica:</b> ${(s.expectancy * 100).toFixed(2)}% por operación (${s.totalTrades} señales). DD máximo ${(s.maxDD * 100).toFixed(1)}%.`
+      :`<b>Sin ventaja clara:</b> esperanza ${(s.expectancy * 100).toFixed(2)}% tras costes con este umbral.`;
     $("sbt-content").style.display ="";
   } catch (e) {
     st.innerHTML =`<span style="color:var(--red)">Error: ${e.message}</span>`;
