@@ -194,6 +194,8 @@ tr.row-click:hover .row-go { color: var(--accent, #4f8ef7); transform: translate
 .wl-star.on { color: var(--yellow); border-color: rgba(234,179,8,.45); background: rgba(234,179,8,.08); }
 .wl-star:hover { filter: brightness(1.15); }
 #btn-wl-toggle.on { color: var(--yellow); border-color: rgba(234,179,8,.45); }
+#wl-pos-panel { border-color: rgba(59,130,246,.35); }
+#wl-pos-panel .toolbar label { flex-wrap: wrap; }
 
 /* ---- Peso por sector ---- */
 .sector-bar {

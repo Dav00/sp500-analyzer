@@ -68,19 +68,52 @@
   <section id="tab-watchlist" class="tabpane">
     <div class="toolbar">
       <select id="wl-add-select" style="min-width:200px"></select>
+      <label class="muted">Acciones
+        <input id="wl-add-shares" type="number" min="0" step="any" placeholder="opc." style="width:80px">
+      </label>
+      <label class="muted">Precio compra $
+        <input id="wl-add-cost" type="number" min="0" step="any" placeholder="opc." style="width:90px">
+      </label>
       <button id="btn-wl-add" class="btn primary">Añadir</button>
-      <button id="btn-wl-refresh" class="btn">Actualizar alertas</button>
+      <button id="btn-wl-refresh" class="btn">Actualizar precios</button>
       <button id="btn-wl-clear-seen" class="btn">Marcar alertas vistas</button>
       <span id="wl-status" class="muted"></span>
     </div>
-    <p class="muted" style="margin:0 0 14px;max-width:72ch">
-      Lista personal guardada en este navegador (localStorage). Las alertas se generan al pulsar
-      «Actualizar alertas»: cambio de señal, RSI en zona extrema (&lt;30 / &gt;70) y ruptura de stop / objetivo técnico.
+    <p class="muted" style="margin:0 0 14px;max-width:78ch">
+      Lista personal en este navegador (localStorage). Puedes registrar <b>acciones</b> y <b>precio de compra</b>
+      para ver P&amp;L no realizado; al cerrar la posición se anota el P&amp;L realizado.
+      «Actualizar precios» también genera alertas de señal, RSI extremo y stop/objetivo.
     </p>
     <div class="cards" id="wl-summary"></div>
     <div class="panel" id="wl-alerts-panel" style="display:none">
       <h2>Alertas recientes</h2>
       <div id="wl-alerts"></div>
+    </div>
+    <div class="panel" id="wl-pos-panel" style="display:none">
+      <div class="swing-plan-head">
+        <div>
+          <h2 id="wl-pos-title" style="margin:0">Posición</h2>
+          <p id="wl-pos-sub" class="muted" style="margin:4px 0 0"></p>
+        </div>
+        <button type="button" class="btn" id="wl-pos-close-panel">Cerrar</button>
+      </div>
+      <div class="toolbar">
+        <label class="muted">Acciones
+          <input id="wl-pos-shares" type="number" min="0" step="any" style="width:100px">
+        </label>
+        <label class="muted">Precio compra $
+          <input id="wl-pos-cost" type="number" min="0" step="any" style="width:110px">
+        </label>
+        <button type="button" class="btn primary" id="btn-wl-pos-save">Guardar posición</button>
+        <button type="button" class="btn" id="btn-wl-pos-clear">Quitar posición</button>
+      </div>
+      <div class="toolbar" style="margin-top:8px">
+        <label class="muted">Precio venta $
+          <input id="wl-pos-exit" type="number" min="0" step="any" style="width:110px" placeholder="mercado">
+        </label>
+        <button type="button" class="btn" id="btn-wl-pos-realize">Cerrar y realizar P&amp;L</button>
+        <span id="wl-pos-hint" class="muted"></span>
+      </div>
     </div>
     <div class="panel">
       <h2>Valores en seguimiento</h2>
@@ -88,8 +121,9 @@
         <table id="wl-table">
           <thead>
             <tr>
-              <th>Acción</th><th>Señal</th><th class="num">Score</th><th class="num">Precio</th>
-              <th class="num">RSI</th><th class="num">Stop</th><th class="num">Objetivo</th>
+              <th>Acción</th><th>Señal</th><th class="num">Precio</th>
+              <th class="num">Compra</th><th class="num">Acciones</th>
+              <th class="num">P&amp;L $</th><th class="num">P&amp;L %</th>
               <th>Alertas</th><th></th>
             </tr>
           </thead>
@@ -97,6 +131,17 @@
         </table>
       </div>
       <p id="wl-empty" class="muted" style="display:none;margin:12px 0 0">Aún no hay valores. Añade tickers aquí o desde Análisis / Ranking.</p>
+    </div>
+    <div class="panel" id="wl-realized-panel" style="display:none">
+      <h2>P&amp;L realizado</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Fecha</th><th>Acción</th><th class="num">Acciones</th><th class="num">Compra</th><th class="num">Venta</th><th class="num">P&amp;L</th></tr>
+          </thead>
+          <tbody id="wl-realized-tbody"></tbody>
+        </table>
+      </div>
     </div>
     <div class="panel">
       <h2>Preferencias de alerta</h2>
