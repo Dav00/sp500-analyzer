@@ -31,11 +31,15 @@ function wlSaveOpts(opts) {
 function wlLoad() {
   try {
     const raw = JSON.parse(localStorage.getItem(WL_KEY) || "null");
-    if (raw && Array.isArray(raw.items)) return raw;
+    if (raw && Array.isArray(raw.items)) {
+      if (!Array.isArray(raw.realized)) raw.realized = [];
+      return raw;
+    }
   } catch { /* ignore */ }
-  return { version: 1, items: [] };
+  return { version: 1, items: [], realized: [] };
 }
 function wlSave(data) {
+  if (!Array.isArray(data.realized)) data.realized = [];
   localStorage.setItem(WL_KEY, JSON.stringify(data));
   wlUpdateBadge();
 }
@@ -62,7 +66,33 @@ function wlSyncToggleBtn(ticker) {
   btn.classList.toggle("on", on);
   btn.textContent = on ? "★ En mi lista" : "☆ Mi lista";
 }
-function wlAdd(ticker, name) {
+function wlParsePos(shares, cost) {
+  const s = parseFloat(shares);
+  const c = parseFloat(cost);
+  if (!Number.isFinite(s) || s <= 0 || !Number.isFinite(c) || c <= 0) return null;
+  return { shares: s, avgCost: c };
+}
+function wlHasPos(it) {
+  return it?.pos && it.pos.shares > 0 && it.pos.avgCost > 0;
+}
+function wlUnrealized(it) {
+  if (!wlHasPos(it) || it.snap?.price == null) return null;
+  const { shares, avgCost } = it.pos;
+  const px = it.snap.price;
+  const cost = shares * avgCost;
+  const value = shares * px;
+  const pnl = value - cost;
+  const pnlPct = avgCost ? (px / avgCost - 1) * 100 : null;
+  return { shares, avgCost, price: px, cost, value, pnl, pnlPct };
+}
+function fmtPnl(v, dec = 2) {
+  if (v == null || !Number.isFinite(v)) return "—";
+  const n = Math.abs(v).toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  if (v > 0) return `+$${n}`;
+  if (v < 0) return `-$${n}`;
+  return `$${n}`;
+}
+function wlAdd(ticker, name, pos = null) {
   const data = wlLoad();
   const t = String(ticker).toUpperCase();
   if (wlFind(data, t)) return false;
@@ -73,7 +103,8 @@ function wlAdd(ticker, name) {
     addedAt: new Date().toISOString(),
     alertOn: { ...opts },
     snap: null,
-    alerts: []
+    alerts: [],
+    pos: pos || null
   });
   wlSave(data);
   return true;
@@ -87,6 +118,45 @@ function wlRemove(ticker) {
 function wlToggle(ticker, name) {
   if (wlIsWatched(ticker)) { wlRemove(ticker); return false; }
   wlAdd(ticker, name); return true;
+}
+function wlSetPosition(ticker, shares, cost) {
+  const data = wlLoad();
+  const item = wlFind(data, ticker);
+  if (!item) return false;
+  item.pos = wlParsePos(shares, cost);
+  wlSave(data);
+  return true;
+}
+function wlClearPosition(ticker) {
+  const data = wlLoad();
+  const item = wlFind(data, ticker);
+  if (!item) return false;
+  item.pos = null;
+  wlSave(data);
+  return true;
+}
+function wlRealize(ticker, exitPrice) {
+  const data = wlLoad();
+  const item = wlFind(data, ticker);
+  if (!item || !wlHasPos(item)) return null;
+  const exit = parseFloat(exitPrice);
+  if (!Number.isFinite(exit) || exit <= 0) return null;
+  const { shares, avgCost } = item.pos;
+  const pnl = (exit - avgCost) * shares;
+  data.realized.unshift({
+    id: `r-${Date.now()}`,
+    ticker: item.ticker,
+    name: item.name,
+    shares,
+    avgCost,
+    exitPrice: exit,
+    pnl,
+    closedAt: new Date().toISOString()
+  });
+  data.realized = data.realized.slice(0, 100);
+  item.pos = null;
+  wlSave(data);
+  return pnl;
 }
 function wlPushAlert(item, type, text) {
   const id = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -188,6 +258,23 @@ function wlAllAlerts(data) {
   }
   return list.sort((a, b) => (b.at || "").localeCompare(a.at || ""));
 }
+function wlOpenPosPanel(ticker) {
+  const data = wlLoad();
+  const item = wlFind(data, ticker);
+  if (!item) return;
+  window._wlPosTicker = ticker;
+  $("wl-pos-panel").style.display = "";
+  $("wl-pos-title").textContent = `Posición · ${item.ticker}`;
+  $("wl-pos-sub").textContent = item.name || "";
+  $("wl-pos-shares").value = item.pos?.shares ?? "";
+  $("wl-pos-cost").value = item.pos?.avgCost ?? "";
+  $("wl-pos-exit").value = item.snap?.price != null ? Number(item.snap.price.toFixed(2)) : "";
+  $("wl-pos-hint").textContent = wlHasPos(item) && item.snap?.price != null
+    ? `P&L no realizado ahora: ${fmtPnl(wlUnrealized(item).pnl)} (${fmtPct(wlUnrealized(item).pnlPct)})`
+    : "Sin posición abierta o sin precio actual";
+  $("wl-pos-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
 function renderWatchlist() {
   const data = wlLoad();
   const opts = wlLoadOpts();
@@ -197,16 +284,26 @@ function renderWatchlist() {
   if (levelsEl) levelsEl.checked = !!opts.levels;
 
   const unseen = wlUnseenCount(data);
-  const withSnap = data.items.filter(i => i.snap).length;
+  let mkt = 0, cost = 0, uPnl = 0, openN = 0;
+  for (const it of data.items) {
+    const u = wlUnrealized(it);
+    if (!u) continue;
+    openN++;
+    mkt += u.value;
+    cost += u.cost;
+    uPnl += u.pnl;
+  }
+  const realizedSum = (data.realized || []).reduce((s, r) => s + (r.pnl || 0), 0);
+
   $("wl-summary").innerHTML = `
-    <div class="card"><div class="kpi-label">En seguimiento</div><div class="kpi-value">${data.items.length}</div></div>
-    <div class="card"><div class="kpi-label">Con datos</div><div class="kpi-value">${withSnap}</div></div>
-    <div class="card"><div class="kpi-label">Alertas sin ver</div><div class="kpi-value" style="color:${unseen ? "var(--yellow)" : "inherit"}">${unseen}</div></div>
-    <div class="card"><div class="kpi-label">Última revisión</div><div class="kpi-value" style="font-size:16px">${
-      data.items.map(i => i.snap?.checkedAt).filter(Boolean).sort().slice(-1)[0]
-        ? new Date(data.items.map(i => i.snap?.checkedAt).filter(Boolean).sort().slice(-1)[0]).toLocaleString("es-ES")
-        : "—"
-    }</div></div>`;
+    <div class="card"><div class="kpi-label">En seguimiento</div><div class="kpi-value">${data.items.length}</div>
+      <div class="kpi-sub">${openN} con posición</div></div>
+    <div class="card"><div class="kpi-label">Valor de mercado</div><div class="kpi-value" style="font-size:22px">${openN ? `$${fmtNum(mkt, 0)}` : "—"}</div>
+      <div class="kpi-sub">coste $${fmtNum(cost, 0)}</div></div>
+    <div class="card"><div class="kpi-label">P&L no realizado</div><div class="kpi-value ${openN ? cls(uPnl) : ""}" style="font-size:22px">${openN ? fmtPnl(uPnl, 0) : "—"}</div>
+      <div class="kpi-sub">${openN && cost ? fmtPct((uPnl / cost) * 100) : ""}</div></div>
+    <div class="card"><div class="kpi-label">P&L realizado</div><div class="kpi-value ${cls(realizedSum)}" style="font-size:22px">${(data.realized || []).length ? fmtPnl(realizedSum, 0) : "—"}</div>
+      <div class="kpi-sub">${unseen ? `${unseen} alertas sin ver` : "sin alertas pendientes"}</div></div>`;
 
   const alerts = wlAllAlerts(data).slice(0, 30);
   const panel = $("wl-alerts-panel");
@@ -233,6 +330,7 @@ function renderWatchlist() {
     empty.style.display = "none";
     $("wl-tbody").innerHTML = data.items.map(it => {
       const s = it.snap;
+      const u = wlUnrealized(it);
       const nUnseen = (it.alerts || []).filter(a => !a.seen).length;
       const logo = it.ticker && window._rankData
         ? (() => {
@@ -242,21 +340,39 @@ function renderWatchlist() {
               : "";
           })()
         : "";
-      return `<tr class="row-click" data-ticker="${it.ticker}">
+      return `<tr data-ticker="${it.ticker}">
         <td>${logo}<b>${it.ticker}</b> <span class="muted">${it.name || ""}</span></td>
         <td>${s ? badge(s.advice) : `<span class="muted">sin datos</span>`}</td>
-        <td class="num">${s?.score != null ? s.score.toFixed(1) : "—"}</td>
         <td class="num">${s?.price != null ? `$${fmtNum(s.price)}` : "—"}</td>
-        <td class="num">${s?.rsi != null ? s.rsi.toFixed(1) : "—"}</td>
-        <td class="num">${s?.stop != null ? `$${fmtNum(s.stop)}` : "—"}</td>
-        <td class="num">${s?.target != null ? `$${fmtNum(s.target)}` : "—"}</td>
+        <td class="num">${wlHasPos(it) ? `$${fmtNum(it.pos.avgCost)}` : "—"}</td>
+        <td class="num">${wlHasPos(it) ? fmtNum(it.pos.shares, it.pos.shares % 1 ? 2 : 0) : "—"}</td>
+        <td class="num ${u ? cls(u.pnl) : ""}">${u ? fmtPnl(u.pnl) : "—"}</td>
+        <td class="num ${u?.pnlPct != null ? cls(u.pnlPct) : ""}">${u?.pnlPct != null ? fmtPct(u.pnlPct) : "—"}</td>
         <td>${nUnseen ? `<span class="badge b-hold">${nUnseen} nueva${nUnseen > 1 ? "s" : ""}</span>` : `<span class="muted">—</span>`}</td>
-        <td>
+        <td style="white-space:nowrap">
+          <button class="btn" type="button" data-wl-pos="${it.ticker}" title="Editar posición">Pos.</button>
           <button class="btn row-go" type="button" data-wl-goto="${it.ticker}" title="Analizar">→</button>
-          <button class="btn" type="button" data-wl-remove="${it.ticker}" title="Quitar">✕</button>
+          <button class="btn" type="button" data-wl-remove="${it.ticker}" title="Quitar de la lista">✕</button>
         </td>
       </tr>`;
     }).join("");
+  }
+
+  const rp = $("wl-realized-panel");
+  if ((data.realized || []).length) {
+    rp.style.display = "";
+    $("wl-realized-tbody").innerHTML = data.realized.slice(0, 40).map(r => `
+      <tr>
+        <td>${r.closedAt ? new Date(r.closedAt).toLocaleString("es-ES") : "—"}</td>
+        <td><b>${r.ticker}</b> <span class="muted">${r.name || ""}</span></td>
+        <td class="num">${fmtNum(r.shares, r.shares % 1 ? 2 : 0)}</td>
+        <td class="num">$${fmtNum(r.avgCost)}</td>
+        <td class="num">$${fmtNum(r.exitPrice)}</td>
+        <td class="num ${cls(r.pnl)}">${fmtPnl(r.pnl)}</td>
+      </tr>`).join("");
+  } else {
+    rp.style.display = "none";
+    $("wl-realized-tbody").innerHTML = "";
   }
   wlUpdateBadge();
 }
@@ -267,12 +383,22 @@ function wlWireUi() {
     const ticker = sel?.value;
     if (!ticker) return;
     const name = sel.options[sel.selectedIndex]?.textContent?.split("—")[1]?.trim() || ticker;
-    if (wlAdd(ticker, name)) {
-      $("wl-status").textContent = `${ticker} añadido`;
+    const pos = wlParsePos($("wl-add-shares")?.value, $("wl-add-cost")?.value);
+    if (($("wl-add-shares")?.value || $("wl-add-cost")?.value) && !pos) {
+      $("wl-status").textContent = "Indica acciones y precio de compra válidos (o déjalos vacíos)";
+      return;
+    }
+    if (wlAdd(ticker, name, pos)) {
+      $("wl-status").textContent = pos
+        ? `${ticker} añadido · ${fmtNum(pos.shares, pos.shares % 1 ? 2 : 0)} @ $${fmtNum(pos.avgCost)}`
+        : `${ticker} añadido`;
+      if ($("wl-add-shares")) $("wl-add-shares").value = "";
+      if ($("wl-add-cost")) $("wl-add-cost").value = "";
       renderWatchlist();
       wlSyncToggleBtn($("ticker-select")?.value);
     } else {
-      $("wl-status").textContent = `${ticker} ya está en la lista`;
+      $("wl-status").textContent = `${ticker} ya está en la lista (usa Pos. para editar)`;
+      wlOpenPosPanel(ticker);
     }
   });
   $("btn-wl-refresh")?.addEventListener("click", () => wlRefreshAlerts());
@@ -291,18 +417,67 @@ function wlWireUi() {
     if (btn) goAnalyze(btn.dataset.wlGoto);
   });
   $("wl-tbody")?.addEventListener("click", e => {
+    const pos = e.target.closest("[data-wl-pos]");
+    if (pos) { e.stopPropagation(); wlOpenPosPanel(pos.dataset.wlPos); return; }
     const rm = e.target.closest("[data-wl-remove]");
     if (rm) {
       e.stopPropagation();
-      wlRemove(rm.dataset.wlRemove);
+      const t = rm.dataset.wlRemove;
+      const item = wlFind(wlLoad(), t);
+      if (wlHasPos(item) && !confirm(`${t} tiene posición abierta. ¿Quitar de la lista sin realizar P&L?`)) return;
+      wlRemove(t);
+      if (window._wlPosTicker === t) {
+        $("wl-pos-panel").style.display = "none";
+        window._wlPosTicker = null;
+      }
       renderWatchlist();
       wlSyncToggleBtn($("ticker-select")?.value);
       return;
     }
     const go = e.target.closest("[data-wl-goto]");
-    if (go) { e.stopPropagation(); goAnalyze(go.dataset.wlGoto); return; }
-    const tr = e.target.closest("tr[data-ticker]");
-    if (tr) goAnalyze(tr.dataset.ticker);
+    if (go) { e.stopPropagation(); goAnalyze(go.dataset.wlGoto); }
+  });
+  $("wl-pos-close-panel")?.addEventListener("click", () => {
+    $("wl-pos-panel").style.display = "none";
+    window._wlPosTicker = null;
+  });
+  $("btn-wl-pos-save")?.addEventListener("click", () => {
+    const t = window._wlPosTicker;
+    if (!t) return;
+    if (!wlSetPosition(t, $("wl-pos-shares").value, $("wl-pos-cost").value)) {
+      $("wl-pos-hint").textContent = "Acciones y precio de compra deben ser > 0";
+      return;
+    }
+    $("wl-status").textContent = `Posición de ${t} guardada`;
+    renderWatchlist();
+    wlOpenPosPanel(t);
+  });
+  $("btn-wl-pos-clear")?.addEventListener("click", () => {
+    const t = window._wlPosTicker;
+    if (!t) return;
+    wlClearPosition(t);
+    $("wl-status").textContent = `Posición de ${t} eliminada (sin realizar)`;
+    renderWatchlist();
+    wlOpenPosPanel(t);
+  });
+  $("btn-wl-pos-realize")?.addEventListener("click", () => {
+    const t = window._wlPosTicker;
+    if (!t) return;
+    const item = wlFind(wlLoad(), t);
+    if (!wlHasPos(item)) {
+      $("wl-pos-hint").textContent = "No hay posición abierta";
+      return;
+    }
+    let exit = $("wl-pos-exit").value;
+    if (!exit && item.snap?.price != null) exit = String(item.snap.price);
+    const pnl = wlRealize(t, exit);
+    if (pnl == null) {
+      $("wl-pos-hint").textContent = "Indica un precio de venta válido";
+      return;
+    }
+    $("wl-status").textContent = `${t} cerrado · P&L realizado ${fmtPnl(pnl)}`;
+    renderWatchlist();
+    wlOpenPosPanel(t);
   });
   $("btn-wl-toggle")?.addEventListener("click", () => {
     const t = $("ticker-select")?.value;

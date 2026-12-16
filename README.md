@@ -28,7 +28,8 @@ Analiza todo el S&P 500 y lo ordena por puntuación compuesta (0-100): señal (C
 
 ### ★ Mi lista (watchlist)
 Guarda tickers en el navegador (localStorage). Desde Ranking (☆), Análisis o la propia pestaña.
-«Actualizar alertas» revisa cambio de señal, RSI extremo (&lt;30 / &gt;70) y ruptura de stop / objetivo técnico.
+Opcional: **acciones + precio de compra** → P&amp;L no realizado; al cerrar la posición se registra P&amp;L realizado.
+«Actualizar precios» refresca cotización/señal y genera alertas (cambio de señal, RSI extremo, stop/objetivo).
 
 ### 📊 Peso por sector
 Suma la capitalización de mercado de cada componente del universo y muestra el **peso % por sector GICS** (gráfico + tabla). Al pulsar un sector se listan sus empresas por market cap.
