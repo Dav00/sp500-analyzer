@@ -14,17 +14,20 @@ npm.cmd start        # → http://localhost:3000
 
 ## Variables de entorno
 
-- `FINNHUB_API_KEY` (opcional): Yahoo bloquea el endpoint de fundamentales
-  (`quoteSummary`, del que salen los **precios objetivo de analistas**) cuando se
-  consulta desde IPs de datacenter como las de Render. Si se define esta clave
-  (gratis en [finnhub.io](https://finnhub.io)), el servidor usa Finnhub como
-  respaldo para P/E, capitalización, dividendo, deuda y precios objetivo.
-  En Render: *Environment → Add Environment Variable* → `FINNHUB_API_KEY`.
+- Sin variables obligatorias: si Yahoo bloquea `quoteSummary` desde IPs de
+  datacenter (Render, etc.), el servidor usa la **API pública de Nasdaq** para
+  precios objetivo de analistas, consenso y capitalización.
+- `FINNHUB_API_KEY` (opcional): respaldo extra con P/E, dividendo y deuda
+  (gratis en [finnhub.io](https://finnhub.io)). En Render:
+  *Environment → Add Environment Variable* → `FINNHUB_API_KEY`.
 
 ## Qué incluye
 
 ### 🏆 Ranking (497 valores)
 Analiza todo el S&P 500 y lo ordena por puntuación compuesta (0-100): señal (COMPRAR FUERTE → VENDER FUERTE), logo de la empresa, RSI, retornos a 3/12 meses y volatilidad.
+
+### 📊 Peso por sector
+Suma la capitalización de mercado de cada componente del universo y muestra el **peso % por sector GICS** (gráfico + tabla). Al pulsar un sector se listan sus empresas por market cap.
 
 ### ⚡ Corto plazo (swing, 2–6 semanas)
 Escaneo visual en tarjetas: score, etiqueta (Fuerte / Vigilar), escalera stop→entrada→objetivo y gatillos. Al pulsar una tarjeta se abre el **plan** (R/B, barras de factores, pasos). El backtest histórico queda plegado en «Historial del setup» (opcional).
@@ -63,7 +66,7 @@ sp500-analyzer/
 │   ├── swing.js            # setup de swing (corto plazo)
 │   ├── swingBacktest.js    # backtest específico del setup de swing
 │   ├── backtest.js         # backtest walk-forward (mom 12-1 puro, un overlay, T+1)
-│   ├── data.js             # Yahoo Finance (cookie+crumb) + fallback Stooq y Finnhub
+│   ├── data.js             # Yahoo Finance (cookie+crumb) + Stooq / Nasdaq / Finnhub
 │   ├── parse-sp500.mjs     # util: genera universe.js desde Wikipedia
 │   └── fetch-domains.mjs   # util: genera domains.js
 ├── scripts/
