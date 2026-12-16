@@ -10,7 +10,309 @@ document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", (
   btn.classList.add("active");
   $(`tab-${btn.dataset.tab}`).classList.add("active");
   if (btn.dataset.tab === "sectores" && !window._sectorsData) loadSectorWeights();
+  if (btn.dataset.tab === "watchlist") renderWatchlist();
 }));
+
+// ============ WATCHLIST (localStorage) ============
+const WL_KEY = "sp500-watchlist-v1";
+const WL_OPTS_KEY = "sp500-watchlist-opts-v1";
+
+function wlDefaultOpts() {
+  return { signal: true, rsi: true, levels: true };
+}
+function wlLoadOpts() {
+  try {
+    return { ...wlDefaultOpts(), ...(JSON.parse(localStorage.getItem(WL_OPTS_KEY) || "{}")) };
+  } catch { return wlDefaultOpts(); }
+}
+function wlSaveOpts(opts) {
+  localStorage.setItem(WL_OPTS_KEY, JSON.stringify(opts));
+}
+function wlLoad() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WL_KEY) || "null");
+    if (raw && Array.isArray(raw.items)) return raw;
+  } catch { /* ignore */ }
+  return { version: 1, items: [] };
+}
+function wlSave(data) {
+  localStorage.setItem(WL_KEY, JSON.stringify(data));
+  wlUpdateBadge();
+}
+function wlFind(data, ticker) {
+  return data.items.find(i => i.ticker === ticker);
+}
+function wlIsWatched(ticker) {
+  return !!wlFind(wlLoad(), ticker);
+}
+function wlUnseenCount(data = wlLoad()) {
+  return data.items.reduce((n, it) => n + (it.alerts || []).filter(a => !a.seen).length, 0);
+}
+function wlUpdateBadge() {
+  const n = wlUnseenCount();
+  const b = $("wl-badge");
+  if (!b) return;
+  if (n > 0) { b.hidden = false; b.textContent = String(n); }
+  else b.hidden = true;
+}
+function wlSyncToggleBtn(ticker) {
+  const btn = $("btn-wl-toggle");
+  if (!btn) return;
+  const on = wlIsWatched(ticker);
+  btn.classList.toggle("on", on);
+  btn.textContent = on ? "★ En mi lista" : "☆ Mi lista";
+}
+function wlAdd(ticker, name) {
+  const data = wlLoad();
+  const t = String(ticker).toUpperCase();
+  if (wlFind(data, t)) return false;
+  const opts = wlLoadOpts();
+  data.items.unshift({
+    ticker: t,
+    name: name || t,
+    addedAt: new Date().toISOString(),
+    alertOn: { ...opts },
+    snap: null,
+    alerts: []
+  });
+  wlSave(data);
+  return true;
+}
+function wlRemove(ticker) {
+  const data = wlLoad();
+  const t = String(ticker).toUpperCase();
+  data.items = data.items.filter(i => i.ticker !== t);
+  wlSave(data);
+}
+function wlToggle(ticker, name) {
+  if (wlIsWatched(ticker)) { wlRemove(ticker); return false; }
+  wlAdd(ticker, name); return true;
+}
+function wlPushAlert(item, type, text) {
+  const id = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  item.alerts = item.alerts || [];
+  item.alerts.unshift({ id, type, text, at: new Date().toISOString(), seen: false });
+  item.alerts = item.alerts.slice(0, 20);
+}
+function wlRsiZone(rsi) {
+  if (rsi == null) return "mid";
+  if (rsi >= 70) return "high";
+  if (rsi <= 30) return "low";
+  return "mid";
+}
+function wlEvalAlerts(item, next, opts) {
+  const prev = item.snap;
+  if (!prev) return;
+  if (opts.signal && prev.advice && next.advice && prev.advice !== next.advice) {
+    wlPushAlert(item, "signal", `${item.ticker}: señal ${prev.advice} → ${next.advice}`);
+  }
+  if (opts.rsi && next.rsi != null) {
+    const z0 = wlRsiZone(prev.rsi), z1 = wlRsiZone(next.rsi);
+    if (z0 !== z1) {
+      if (z1 === "high") wlPushAlert(item, "rsi", `${item.ticker}: RSI entró en sobrecompra (${next.rsi.toFixed(1)})`);
+      else if (z1 === "low") wlPushAlert(item, "rsi", `${item.ticker}: RSI entró en sobreventa (${next.rsi.toFixed(1)})`);
+      else if (z0 === "high") wlPushAlert(item, "rsi", `${item.ticker}: RSI salió de sobrecompra (${next.rsi.toFixed(1)})`);
+      else if (z0 === "low") wlPushAlert(item, "rsi", `${item.ticker}: RSI salió de sobreventa (${next.rsi.toFixed(1)})`);
+    }
+  }
+  if (opts.levels && next.price != null) {
+    if (next.stop != null && next.price < next.stop && !(prev.price < prev.stop)) {
+      wlPushAlert(item, "stop", `${item.ticker}: precio $${fmtNum(next.price)} por debajo del stop $${fmtNum(next.stop)}`);
+    }
+    if (next.target != null && next.price > next.target && !(prev.price > prev.target)) {
+      wlPushAlert(item, "target", `${item.ticker}: precio $${fmtNum(next.price)} alcanzó el objetivo $${fmtNum(next.target)}`);
+    }
+  }
+}
+function wlSnapFromAnalysis(a) {
+  return {
+    advice: a.advice,
+    score: a.score,
+    price: a.price,
+    rsi: a.indicators?.rsi ?? null,
+    stop: a.indicators?.stop ?? null,
+    target: a.indicators?.target ?? null,
+    checkedAt: new Date().toISOString()
+  };
+}
+async function wlFetchAnalysis(ticker) {
+  const res = await fetch(`/api/analysis/${encodeURIComponent(ticker)}`);
+  const d = await res.json();
+  if (d.error) throw new Error(d.error);
+  return d;
+}
+async function wlRefreshAlerts() {
+  const data = wlLoad();
+  const opts = wlLoadOpts();
+  const st = $("wl-status");
+  if (!data.items.length) {
+    st.textContent = "Lista vacía";
+    return;
+  }
+  st.innerHTML = `<span class="loading"><span class="spin">⏳</span> Actualizando ${data.items.length} valores…</span>`;
+  let done = 0, fail = 0;
+  const CONC = 3;
+  let idx = 0;
+  async function worker() {
+    while (idx < data.items.length) {
+      const i = idx++;
+      const item = data.items[i];
+      try {
+        const a = await wlFetchAnalysis(item.ticker);
+        item.name = a.name || item.name;
+        const next = wlSnapFromAnalysis(a);
+        wlEvalAlerts(item, next, opts);
+        item.snap = next;
+        done++;
+      } catch {
+        fail++;
+      }
+      st.innerHTML = `<span class="loading"><span class="spin">⏳</span> ${done + fail}/${data.items.length}…</span>`;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONC, data.items.length) }, worker));
+  wlSave(data);
+  st.textContent = `Actualizado · ${done} ok${fail ? ` · ${fail} errores` : ""} · ${new Date().toLocaleTimeString("es-ES")}`;
+  renderWatchlist();
+}
+function wlMarkSeen() {
+  const data = wlLoad();
+  for (const it of data.items) for (const a of (it.alerts || [])) a.seen = true;
+  wlSave(data);
+  renderWatchlist();
+}
+function wlAllAlerts(data) {
+  const list = [];
+  for (const it of data.items) {
+    for (const a of (it.alerts || [])) list.push({ ...a, ticker: it.ticker, name: it.name });
+  }
+  return list.sort((a, b) => (b.at || "").localeCompare(a.at || ""));
+}
+function renderWatchlist() {
+  const data = wlLoad();
+  const opts = wlLoadOpts();
+  const signalEl = $("wl-opt-signal"), rsiEl = $("wl-opt-rsi"), levelsEl = $("wl-opt-levels");
+  if (signalEl) signalEl.checked = !!opts.signal;
+  if (rsiEl) rsiEl.checked = !!opts.rsi;
+  if (levelsEl) levelsEl.checked = !!opts.levels;
+
+  const unseen = wlUnseenCount(data);
+  const withSnap = data.items.filter(i => i.snap).length;
+  $("wl-summary").innerHTML = `
+    <div class="card"><div class="kpi-label">En seguimiento</div><div class="kpi-value">${data.items.length}</div></div>
+    <div class="card"><div class="kpi-label">Con datos</div><div class="kpi-value">${withSnap}</div></div>
+    <div class="card"><div class="kpi-label">Alertas sin ver</div><div class="kpi-value" style="color:${unseen ? "var(--yellow)" : "inherit"}">${unseen}</div></div>
+    <div class="card"><div class="kpi-label">Última revisión</div><div class="kpi-value" style="font-size:16px">${
+      data.items.map(i => i.snap?.checkedAt).filter(Boolean).sort().slice(-1)[0]
+        ? new Date(data.items.map(i => i.snap?.checkedAt).filter(Boolean).sort().slice(-1)[0]).toLocaleString("es-ES")
+        : "—"
+    }</div></div>`;
+
+  const alerts = wlAllAlerts(data).slice(0, 30);
+  const panel = $("wl-alerts-panel");
+  if (alerts.length) {
+    panel.style.display = "";
+    $("wl-alerts").innerHTML = alerts.map(a => `
+      <div class="wl-alert ${a.type} ${a.seen ? "" : "unseen"}">
+        <div class="wl-alert-text">
+          <span class="wl-chip">${a.type}</span>${a.text}
+          <div class="wl-alert-meta">${a.name || a.ticker} · ${a.at ? new Date(a.at).toLocaleString("es-ES") : ""}</div>
+        </div>
+        <button class="btn" type="button" data-wl-goto="${a.ticker}">Ver</button>
+      </div>`).join("");
+  } else {
+    panel.style.display = "none";
+    $("wl-alerts").innerHTML = "";
+  }
+
+  const empty = $("wl-empty");
+  if (!data.items.length) {
+    empty.style.display = "";
+    $("wl-tbody").innerHTML = "";
+  } else {
+    empty.style.display = "none";
+    $("wl-tbody").innerHTML = data.items.map(it => {
+      const s = it.snap;
+      const nUnseen = (it.alerts || []).filter(a => !a.seen).length;
+      const logo = it.ticker && window._rankData
+        ? (() => {
+            const r = window._rankData.find(x => x.ticker === it.ticker);
+            return r?.domain
+              ? `<img class="td-logo" src="https://www.google.com/s2/favicons?domain=${r.domain}&sz=32" alt="" onerror="this.style.display='none'">`
+              : "";
+          })()
+        : "";
+      return `<tr class="row-click" data-ticker="${it.ticker}">
+        <td>${logo}<b>${it.ticker}</b> <span class="muted">${it.name || ""}</span></td>
+        <td>${s ? badge(s.advice) : `<span class="muted">sin datos</span>`}</td>
+        <td class="num">${s?.score != null ? s.score.toFixed(1) : "—"}</td>
+        <td class="num">${s?.price != null ? `$${fmtNum(s.price)}` : "—"}</td>
+        <td class="num">${s?.rsi != null ? s.rsi.toFixed(1) : "—"}</td>
+        <td class="num">${s?.stop != null ? `$${fmtNum(s.stop)}` : "—"}</td>
+        <td class="num">${s?.target != null ? `$${fmtNum(s.target)}` : "—"}</td>
+        <td>${nUnseen ? `<span class="badge b-hold">${nUnseen} nueva${nUnseen > 1 ? "s" : ""}</span>` : `<span class="muted">—</span>`}</td>
+        <td>
+          <button class="btn row-go" type="button" data-wl-goto="${it.ticker}" title="Analizar">→</button>
+          <button class="btn" type="button" data-wl-remove="${it.ticker}" title="Quitar">✕</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+  wlUpdateBadge();
+}
+
+function wlWireUi() {
+  $("btn-wl-add")?.addEventListener("click", () => {
+    const sel = $("wl-add-select");
+    const ticker = sel?.value;
+    if (!ticker) return;
+    const name = sel.options[sel.selectedIndex]?.textContent?.split("—")[1]?.trim() || ticker;
+    if (wlAdd(ticker, name)) {
+      $("wl-status").textContent = `${ticker} añadido`;
+      renderWatchlist();
+      wlSyncToggleBtn($("ticker-select")?.value);
+    } else {
+      $("wl-status").textContent = `${ticker} ya está en la lista`;
+    }
+  });
+  $("btn-wl-refresh")?.addEventListener("click", () => wlRefreshAlerts());
+  $("btn-wl-clear-seen")?.addEventListener("click", () => wlMarkSeen());
+  ["wl-opt-signal", "wl-opt-rsi", "wl-opt-levels"].forEach(id => {
+    $(id)?.addEventListener("change", () => {
+      wlSaveOpts({
+        signal: !!$("wl-opt-signal")?.checked,
+        rsi: !!$("wl-opt-rsi")?.checked,
+        levels: !!$("wl-opt-levels")?.checked
+      });
+    });
+  });
+  $("wl-alerts")?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-wl-goto]");
+    if (btn) goAnalyze(btn.dataset.wlGoto);
+  });
+  $("wl-tbody")?.addEventListener("click", e => {
+    const rm = e.target.closest("[data-wl-remove]");
+    if (rm) {
+      e.stopPropagation();
+      wlRemove(rm.dataset.wlRemove);
+      renderWatchlist();
+      wlSyncToggleBtn($("ticker-select")?.value);
+      return;
+    }
+    const go = e.target.closest("[data-wl-goto]");
+    if (go) { e.stopPropagation(); goAnalyze(go.dataset.wlGoto); return; }
+    const tr = e.target.closest("tr[data-ticker]");
+    if (tr) goAnalyze(tr.dataset.ticker);
+  });
+  $("btn-wl-toggle")?.addEventListener("click", () => {
+    const t = $("ticker-select")?.value;
+    if (!t) return;
+    const name = window._lastAnalysis?.ticker === t ? window._lastAnalysis.name : t;
+    wlToggle(t, name);
+    wlSyncToggleBtn(t);
+    renderWatchlist();
+  });
+}
 
 Chart.defaults.color ="#8a93a8";
 Chart.defaults.borderColor ="rgba(36,44,68,.8)";
@@ -234,6 +536,7 @@ function renderRankingRows() {
 
   $("rank-tbody").innerHTML = filtered.map(r => {
     const i = ranking.indexOf(r);
+    const watched = wlIsWatched(r.ticker);
     return`
     <tr class="row-click" onclick="goAnalyze('${r.ticker}')" title="Ver análisis de ${r.ticker}">
       <td>${i + 1}</td>
@@ -252,10 +555,19 @@ function renderRankingRows() {
       <td class="num ${cls(r.ret3m)}">${fmtPct(r.ret3m)}</td>
       <td class="num ${cls(r.ret12m)}">${fmtPct(r.ret12m)}</td>
       <td class="num">${r.vol ??"—"}%</td>
-      <td><button class="btn row-go" title="Analizar ${r.ticker}" aria-label="Analizar ${r.ticker}" onclick="event.stopPropagation();goAnalyze('${r.ticker}')">&#8594;</button></td>
+      <td style="white-space:nowrap">
+        <button class="wl-star ${watched ?"on" :""}" type="button" title="${watched ?"Quitar de mi lista" :"Añadir a mi lista"}" aria-label="Watchlist ${r.ticker}" onclick="event.stopPropagation();window.wlStarClick('${r.ticker}')">${watched ?"★" :"☆"}</button>
+        <button class="btn row-go" title="Analizar ${r.ticker}" aria-label="Analizar ${r.ticker}" onclick="event.stopPropagation();goAnalyze('${r.ticker}')">&#8594;</button>
+      </td>
     </tr>`;
   }).join("") ||`<tr><td colspan="12" class="muted" style="text-align:center;padding:20px">Sin resultados con estos filtros</td></tr>`;
 }
+window.wlStarClick = (ticker) => {
+  const r = (window._rankData || []).find(x => x.ticker === ticker);
+  wlToggle(ticker, r?.name || ticker);
+  renderRankingRows();
+  wlSyncToggleBtn($("ticker-select")?.value);
+};
 
 ["rk-sector","rk-profile"].forEach(idc => $(idc).addEventListener("change", renderRankingRows));
 $("rk-search").addEventListener("input", renderRankingRows);
@@ -454,9 +766,15 @@ let priceChart, rsiChart, macdChart, volChart, methodsChart;
 async function initTickerSelect() {
   const res = await fetch("/api/universe");
   const data = await res.json();
-  $("ticker-select").innerHTML = data.universe
+  const opts = data.universe
     .map(([t, n]) =>`<option value="${t}">${t} — ${n}</option>`).join("");
+  $("ticker-select").innerHTML = opts;
   $("ticker-select").value ="AAPL";
+  if ($("wl-add-select")) {
+    $("wl-add-select").innerHTML = opts;
+    $("wl-add-select").value = "AAPL";
+  }
+  wlSyncToggleBtn("AAPL");
 }
 
 async function analyze(ticker) {
@@ -544,6 +862,17 @@ function renderAnalysis(d) {
     lg.style.display ="";
   } else lg.style.display ="none";
   $("a-name-label").textContent =`${d.ticker} — ${d.name}`;
+  wlSyncToggleBtn(d.ticker);
+  // Si está en watchlist, refresca snapshot sin generar alertas (solo al usar «Actualizar alertas»)
+  if (wlIsWatched(d.ticker) && !window._wlSkipAutoSnap) {
+    const data = wlLoad();
+    const item = wlFind(data, d.ticker);
+    if (item && !item.snap) {
+      item.snap = wlSnapFromAnalysis(a);
+      item.name = a.name || item.name;
+      wlSave(data);
+    }
+  }
 
   $("a-advice").textContent = a.advice;
   $("a-advice").style.background = a.score >= 58 ?"rgba(46,204,113,.12)" : a.score >= 42 ?"rgba(241,196,15,.1)" :"rgba(231,76,60,.12)";
@@ -761,6 +1090,9 @@ $("btn-optimize").addEventListener("click", runOptimize);
 
 // ============ INIT ============
 (async () => {
+  wlWireUi();
+  wlUpdateBadge();
   await initTickerSelect();
+  $("ticker-select")?.addEventListener("change", () => wlSyncToggleBtn($("ticker-select").value));
   loadRanking();
 })();

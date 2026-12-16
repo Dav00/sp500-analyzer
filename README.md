@@ -26,6 +26,10 @@ npm.cmd start        # → http://localhost:3000
 ### 🏆 Ranking (497 valores)
 Analiza todo el S&P 500 y lo ordena por puntuación compuesta (0-100): señal (COMPRAR FUERTE → VENDER FUERTE), logo de la empresa, RSI, retornos a 3/12 meses y volatilidad.
 
+### ★ Mi lista (watchlist)
+Guarda tickers en el navegador (localStorage). Desde Ranking (☆), Análisis o la propia pestaña.
+«Actualizar alertas» revisa cambio de señal, RSI extremo (&lt;30 / &gt;70) y ruptura de stop / objetivo técnico.
+
 ### 📊 Peso por sector
 Suma la capitalización de mercado de cada componente del universo y muestra el **peso % por sector GICS** (gráfico + tabla). Al pulsar un sector se listan sus empresas por market cap.
 

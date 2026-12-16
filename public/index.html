@@ -18,6 +18,7 @@
   </div>
   <nav>
     <button class="tab active" data-tab="ranking"> Ranking</button>
+    <button class="tab" data-tab="watchlist"> Mi lista <span id="wl-badge" class="tab-badge" hidden>0</span></button>
     <button class="tab" data-tab="sectores"> Peso por sector</button>
     <button class="tab" data-tab="swing"> Corto plazo</button>
     <button class="tab" data-tab="analisis"> Análisis de acción</button>
@@ -59,6 +60,50 @@
         </thead>
         <tbody id="rank-tbody"></tbody>
       </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MI LISTA (WATCHLIST) ================= -->
+  <section id="tab-watchlist" class="tabpane">
+    <div class="toolbar">
+      <select id="wl-add-select" style="min-width:200px"></select>
+      <button id="btn-wl-add" class="btn primary">Añadir</button>
+      <button id="btn-wl-refresh" class="btn">Actualizar alertas</button>
+      <button id="btn-wl-clear-seen" class="btn">Marcar alertas vistas</button>
+      <span id="wl-status" class="muted"></span>
+    </div>
+    <p class="muted" style="margin:0 0 14px;max-width:72ch">
+      Lista personal guardada en este navegador (localStorage). Las alertas se generan al pulsar
+      «Actualizar alertas»: cambio de señal, RSI en zona extrema (&lt;30 / &gt;70) y ruptura de stop / objetivo técnico.
+    </p>
+    <div class="cards" id="wl-summary"></div>
+    <div class="panel" id="wl-alerts-panel" style="display:none">
+      <h2>Alertas recientes</h2>
+      <div id="wl-alerts"></div>
+    </div>
+    <div class="panel">
+      <h2>Valores en seguimiento</h2>
+      <div class="table-scroll">
+        <table id="wl-table">
+          <thead>
+            <tr>
+              <th>Acción</th><th>Señal</th><th class="num">Score</th><th class="num">Precio</th>
+              <th class="num">RSI</th><th class="num">Stop</th><th class="num">Objetivo</th>
+              <th>Alertas</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="wl-tbody"></tbody>
+        </table>
+      </div>
+      <p id="wl-empty" class="muted" style="display:none;margin:12px 0 0">Aún no hay valores. Añade tickers aquí o desde Análisis / Ranking.</p>
+    </div>
+    <div class="panel">
+      <h2>Preferencias de alerta</h2>
+      <div class="toolbar" style="margin-bottom:0">
+        <label><input type="checkbox" id="wl-opt-signal" checked> Cambio de señal</label>
+        <label><input type="checkbox" id="wl-opt-rsi" checked> RSI extremo (&lt;30 / &gt;70)</label>
+        <label><input type="checkbox" id="wl-opt-levels" checked> Stop / objetivo técnico</label>
       </div>
     </div>
   </section>
@@ -194,6 +239,7 @@
     <div class="toolbar">
       <select id="ticker-select"></select>
       <button id="btn-analyze" class="btn primary"> Analizar</button>
+      <button id="btn-wl-toggle" class="btn" type="button">★ Mi lista</button>
       <label class="muted">Rango de las gráficas:
         <select id="chart-range">
           <option value="63">3 meses</option>
