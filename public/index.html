@@ -133,11 +133,17 @@
       <p id="wl-empty" class="muted" style="display:none;margin:12px 0 0">Aún no hay valores. Añade tickers aquí o desde Análisis / Ranking.</p>
     </div>
     <div class="panel" id="wl-realized-panel" style="display:none">
-      <h2>P&amp;L realizado</h2>
+      <div class="swing-plan-head">
+        <div>
+          <h2 style="margin:0">P&amp;L realizado</h2>
+          <p class="muted" style="margin:4px 0 0">Historial de cierres; puedes borrar una fila o vaciar todo.</p>
+        </div>
+        <button type="button" class="btn" id="btn-wl-clear-realized">Vaciar historial</button>
+      </div>
       <div class="table-scroll">
         <table>
           <thead>
-            <tr><th>Fecha</th><th>Acción</th><th class="num">Acciones</th><th class="num">Compra</th><th class="num">Venta</th><th class="num">P&amp;L</th></tr>
+            <tr><th>Fecha</th><th>Acción</th><th class="num">Acciones</th><th class="num">Compra</th><th class="num">Venta</th><th class="num">P&amp;L</th><th></th></tr>
           </thead>
           <tbody id="wl-realized-tbody"></tbody>
         </table>

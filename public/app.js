@@ -158,6 +158,19 @@ function wlRealize(ticker, exitPrice) {
   wlSave(data);
   return pnl;
 }
+function wlDeleteRealized(id) {
+  const data = wlLoad();
+  const before = data.realized.length;
+  data.realized = (data.realized || []).filter(r => r.id !== id);
+  if (data.realized.length === before) return false;
+  wlSave(data);
+  return true;
+}
+function wlClearRealized() {
+  const data = wlLoad();
+  data.realized = [];
+  wlSave(data);
+}
 function wlPushAlert(item, type, text) {
   const id = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   item.alerts = item.alerts || [];
@@ -369,6 +382,7 @@ function renderWatchlist() {
         <td class="num">$${fmtNum(r.avgCost)}</td>
         <td class="num">$${fmtNum(r.exitPrice)}</td>
         <td class="num ${cls(r.pnl)}">${fmtPnl(r.pnl)}</td>
+        <td><button class="btn" type="button" data-wl-del-realized="${r.id}" title="Borrar esta operación">✕</button></td>
       </tr>`).join("");
   } else {
     rp.style.display = "none";
@@ -403,6 +417,23 @@ function wlWireUi() {
   });
   $("btn-wl-refresh")?.addEventListener("click", () => wlRefreshAlerts());
   $("btn-wl-clear-seen")?.addEventListener("click", () => wlMarkSeen());
+  $("btn-wl-clear-realized")?.addEventListener("click", () => {
+    const n = (wlLoad().realized || []).length;
+    if (!n) return;
+    if (!confirm(`¿Vaciar las ${n} operaciones del P&L realizado?`)) return;
+    wlClearRealized();
+    $("wl-status").textContent = "Historial de P&L realizado vaciado";
+    renderWatchlist();
+  });
+  $("wl-realized-tbody")?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-wl-del-realized]");
+    if (!btn) return;
+    e.stopPropagation();
+    if (!confirm("¿Borrar esta operación del P&L realizado?")) return;
+    wlDeleteRealized(btn.dataset.wlDelRealized);
+    $("wl-status").textContent = "Operación realizada eliminada";
+    renderWatchlist();
+  });
   ["wl-opt-signal", "wl-opt-rsi", "wl-opt-levels"].forEach(id => {
     $(id)?.addEventListener("change", () => {
       wlSaveOpts({
