@@ -183,25 +183,28 @@ app.get("/api/backtest", async (req, res) => {
     const costPct = Math.min(0.01, Math.max(0, parseFloat(req.query.cost) || 0.001));
     const buffer = Math.min(5, Math.max(1, parseInt(req.query.buffer) || 3));
     const useMom121 = req.query.mom121 === "1";
+    // maxPE / ebitda se aceptan en la query por compatibilidad UI pero el motor
+    // los ignora (fundamentales actuales = look-ahead). Ver warnings en la respuesta.
     const maxPE = req.query.maxpe ? Math.min(200, Math.max(3, parseFloat(req.query.maxpe))) : null;
     const volTarget = req.query.voltarget ? Math.min(0.4, Math.max(0.05, parseFloat(req.query.voltarget))) : null;
     const useEbitda = req.query.ebitda === "1";
-    // Objetivo de volatilidad de la PROPIA cartera (default 35%): ajusta la
-    // exposicion diariamente para contener el drawdown sin sacrificar el alpha.
     const portVolTarget = req.query.portvolt != null && req.query.portvolt !== ""
-      ? Math.min(0.6, Math.max(0.1, parseFloat(req.query.portvolt))) : 0.35;
-    const key = `backtest:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}:${volTarget ?? "x"}:${useEbitda ? 1 : 0}:${portVolTarget ?? "x"}`;
+      ? (parseFloat(req.query.portvolt) === 0 ? null : Math.min(0.6, Math.max(0.1, parseFloat(req.query.portvolt))))
+      : 0.35;
+    const key = `backtest:v2:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${volTarget ?? "x"}:${portVolTarget ?? "x"}`;
     const cached = getCache(key);
     if (cached) return res.json(cached);
 
-    const rankingCache = getCache("ranking");
-    const { histories, fundamentals } = await loadUniverseHistories(universeSize, rankingCache);
+    const { histories } = await loadUniverseHistories(universeSize);
 
     const bench = await getHistory(BENCHMARK.ticker, "12y");
     if (!bench || bench.closes.length < 300) throw new Error("No se pudieron obtener datos del benchmark SPY");
 
-    const result = await backtest(histories, bench, { topN, years, costPct, buffer, useMom121, maxPE, volTarget, useEbitda, fundamentals, portVolTarget });
+    const result = await backtest(histories, bench, {
+      topN, years, costPct, buffer, useMom121, maxPE, volTarget, useEbitda, portVolTarget
+    });
     result.universeUsed = Object.keys(histories).length;
+    result.universeMode = "fixed-tickers";
     setCache(key, result);
     res.json(result);
   } catch (e) {
@@ -281,12 +284,12 @@ app.get("/api/swing-backtest", async (req, res) => {
     const cached = getCache(key);
     if (cached) return res.json(cached);
 
-    const rankingCache = getCache("ranking");
-    const { histories } = await loadUniverseHistories(universeSize, rankingCache);
+    const { histories } = await loadUniverseHistories(universeSize);
     const bench = await getHistory(BENCHMARK.ticker, "15y");
     const { swingBacktest } = await import("./lib/swingBacktest.js");
     const result = swingBacktest(histories, bench, { threshold, years, costPct, regimeFilter });
     result.universeUsed = Object.keys(histories).length;
+    result.universeMode = "fixed-tickers";
     setCache(key, result);
     res.json(result);
   } catch (e) {
@@ -299,10 +302,11 @@ app.get("/api/swing-backtest", async (req, res) => {
 const histCache = new Map(); // clave universo -> { h: historiales, t: timestamp }
 const HIST_TTL = 30 * 60 * 1000;
 
-async function loadUniverseHistories(universeSize, rankingCache) {
-  let universe = TICKERS.slice(0, universeSize);
-  if (rankingCache) universe = rankingCache.ranking.slice(0, universeSize).map(r => r.ticker);
-  const ck = `hist:${universeSize}:${universe[0]}`;
+/** Universo fijo (primeros N tickers del S&P actual). Nunca usa el ranking
+ *  contemporáneo: eso sesgaría el backtest hacia ganadores de hoy. */
+async function loadUniverseHistories(universeSize) {
+  const universe = TICKERS.slice(0, universeSize);
+  const ck = `hist:fixed:${universeSize}`;
   const c = histCache.get(ck);
   if (c && Date.now() - c.t < HIST_TTL) return { histories: c.h, universe: c.u, fundamentals: c.f };
   const histories = {}, fundamentals = {};
@@ -313,11 +317,8 @@ async function loadUniverseHistories(universeSize, rankingCache) {
       const t = universe[idx++];
       try {
         const h = await getHistory(t, "12y");
-        if (h && h.closes.length > 300) {
-          histories[t] = h;
-          const f = await getFundamentals(t);
-          if (f) fundamentals[t] = f;
-        }
+        if (h && h.closes.length > 300) histories[t] = h;
+        // No cargamos fundamentales para backtest: P/E/EBITDA actuales serían look-ahead.
       } catch { }
     }
   }
@@ -331,20 +332,18 @@ app.get("/api/backtest-optimize", async (req, res) => {
     const years = Math.min(10, Math.max(2, parseInt(req.query.years) || 8));
     const universeSize = Math.min(80, Math.max(10, parseInt(req.query.universe) || 40));
     const useMom121 = req.query.mom121 === "1";
-    const maxPE = req.query.maxpe ? Math.min(200, Math.max(3, parseFloat(req.query.maxpe))) : null;
-    const useEbitda = req.query.ebitda === "1";
-    const key = `optimize:${years}:${universeSize}:${useMom121 ? 1 : 0}:${maxPE ?? "x"}:${useEbitda ? 1 : 0}`;
+    const key = `optimize:v2:${years}:${universeSize}:${useMom121 ? 1 : 0}`;
     const cached = getCache(key);
     if (cached) return res.json(cached);
 
-    const rankingCache = getCache("ranking");
-    const { histories, fundamentals } = await loadUniverseHistories(universeSize, rankingCache);
+    const { histories } = await loadUniverseHistories(universeSize);
     const bench = await getHistory(BENCHMARK.ticker, "12y");
     if (!bench || bench.closes.length < 300) throw new Error("No se pudieron obtener datos del benchmark SPY");
 
+    // Exploración in-sample: no es validación out-of-sample.
     const sweep = [];
     for (let topN = 2; topN <= 10; topN++) {
-      const r = await backtest(histories, bench, { topN, years, costPct: 0.001, buffer: 3, useMom121, maxPE, useEbitda, fundamentals });
+      const r = await backtest(histories, bench, { topN, years, costPct: 0.001, buffer: 3, useMom121 });
       sweep.push({
         topN,
         cagr: r.stats.strategy.cagr,
@@ -356,7 +355,16 @@ app.get("/api/backtest-optimize", async (req, res) => {
         benchCagr: r.stats.benchmark.cagr
       });
     }
-    const out = { generated: new Date().toISOString(), universeSize, years, useMom121, maxPE, sweep };
+    const out = {
+      generated: new Date().toISOString(),
+      universeSize,
+      years,
+      useMom121,
+      maxPE: null,
+      note: "Barrido in-sample sobre el mismo periodo; no es validación holdout.",
+      universeMode: "fixed-tickers",
+      sweep
+    };
     setCache(key, out);
     res.json(out);
   } catch (e) {

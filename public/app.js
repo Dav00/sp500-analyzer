@@ -475,7 +475,9 @@ async function runBacktest() {
     const res = await fetch(`/api/backtest?${btParams()}&_=${Date.now()}`);
     const d = await res.json();
     if (d.error) throw new Error(d.error);
-    st.textContent =`${d.universeUsed} acciones · ${d.stats.rebalances} reequilibrios · comisión ${(d.stats.costPct * 100).toFixed(2)}% · buffer ${d.stats.buffer}${d.stats.useMom121 ?" · momentum 12-1" :""}${d.stats.maxPE ?` · P/E máx ${d.stats.maxPE}` :""}${d.stats.volTarget ?` · vol. objetivo ${(d.stats.volTarget * 100).toFixed(0)}%` :""}${d.stats.portVolTarget ?` · vol. cartera ${(d.stats.portVolTarget * 100).toFixed(0)}%` :""}`;
+    const lag = d.stats.executionLagDays === 1 ?" · T+1" :"";
+    const warns = (d.warnings || []).length ?` · ⚠ ${d.warnings.length} aviso(s)` :"";
+    st.textContent =`${d.universeUsed} acciones (universo fijo) · ${d.stats.rebalances} reequilibrios · comisión ${(d.stats.costPct * 100).toFixed(2)}% · buffer ${d.stats.buffer}${d.stats.useMom121 ?" · momentum 12-1" :""}${d.stats.volTarget ?` · vol. objetivo ${(d.stats.volTarget * 100).toFixed(0)}%` :""}${d.stats.portVolTarget ?` · vol. cartera ${(d.stats.portVolTarget * 100).toFixed(0)}%` :""}${lag}${warns}`;
     renderBacktest(d);
     $("backtest-content").style.display ="";
   } catch (e) {
@@ -491,7 +493,7 @@ async function runOptimize() {
     const res = await fetch(`/api/backtest-optimize?${btParams()}&_=${Date.now()}`);
     const d = await res.json();
     if (d.error) throw new Error(d.error);
-    st.textContent =`Optimización lista (${d.universeSize} acciones, ${d.years} años${d.useMom121 ?", momentum 12-1" :""}${d.maxPE ?`, P/E máx ${d.maxPE}` :""})`;
+    st.textContent =`Exploración in-sample lista (${d.universeSize} acciones, ${d.years} años${d.useMom121 ?", momentum 12-1" :""}${d.note ?` · ${d.note}` :""})`;
     const best = [...d.sweep].sort((a, b) => b.sharpe - a.sharpe)[0];
     $("opt-tbody").innerHTML = d.sweep.map(r =>`
       <tr class="${r.topN === best.topN ?"opt-best" :""}">
