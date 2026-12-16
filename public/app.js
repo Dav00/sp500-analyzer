@@ -465,7 +465,7 @@ $("btn-analyze").addEventListener("click", () => analyze($("ticker-select").valu
 $("ticker-select").addEventListener("change", () => analyze($("ticker-select").value));
 
 // ============ BACKTEST ============
-const btParams = () =>`years=${$("bt-years").value}&topn=${$("bt-topn").value}&universe=${$("bt-universe").value}&cost=${($("bt-cost").value || 0) / 100}&buffer=${$("bt-buffer").value}&mom121=${$("bt-mom121").checked ? 1 : 0}&maxpe=${$("bt-maxpe").value ||""}&ebitda=${$("bt-ebitda").checked ? 1 : 0}&voltarget=${$("bt-voltarget").value ? $("bt-voltarget").value / 100 :""}&portvolt=${$("bt-portvolt") ? ($("bt-portvolt").value ? $("bt-portvolt").value / 100 : "") : ""}`;
+const btParams = () =>`years=${$("bt-years").value}&topn=${$("bt-topn").value}&universe=${$("bt-universe").value}&cost=${($("bt-cost").value || 0) / 100}&buffer=${$("bt-buffer").value}&mom121=${$("bt-mom121").checked ? 1 : 0}&portvolt=${$("bt-portvolt") ? ($("bt-portvolt").value !== "" ? $("bt-portvolt").value / 100 : "") : ""}&regime=${$("bt-regime") && $("bt-regime").checked ? 1 : 0}`;
 
 async function runBacktest() {
   $("backtest-content").style.display ="none";
@@ -477,7 +477,10 @@ async function runBacktest() {
     if (d.error) throw new Error(d.error);
     const lag = d.stats.executionLagDays === 1 ?" · T+1" :"";
     const warns = (d.warnings || []).length ?` · ⚠ ${d.warnings.length} aviso(s)` :"";
-    st.textContent =`${d.universeUsed} acciones (universo fijo) · ${d.stats.rebalances} reequilibrios · comisión ${(d.stats.costPct * 100).toFixed(2)}% · buffer ${d.stats.buffer}${d.stats.useMom121 ?" · momentum 12-1" :""}${d.stats.volTarget ?` · vol. objetivo ${(d.stats.volTarget * 100).toFixed(0)}%` :""}${d.stats.portVolTarget ?` · vol. cartera ${(d.stats.portVolTarget * 100).toFixed(0)}%` :""}${lag}${warns}`;
+    const rank = d.stats.rankingMode ?` · ${d.stats.rankingMode}` : (d.stats.useMom121 ?" · mom121" :"");
+    const ov = d.stats.activeOverlay && d.stats.activeOverlay !== "none" ?` · overlay ${d.stats.activeOverlay}` :"";
+    const reg = d.stats.regimeFilter ?` · régimen±${((d.stats.regimeHysteresis || 0) * 100).toFixed(0)}%` :"";
+    st.textContent =`${d.universeUsed} acciones (universo fijo) · ${d.stats.rebalances} reequilibrios · comisión ${(d.stats.costPct * 100).toFixed(2)}% · buffer ${d.stats.buffer}${rank}${d.stats.portVolTarget ?` · vol. cartera ${(d.stats.portVolTarget * 100).toFixed(0)}%` :""}${ov}${reg}${lag}${warns}`;
     renderBacktest(d);
     $("backtest-content").style.display ="";
   } catch (e) {

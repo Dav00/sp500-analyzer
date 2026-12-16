@@ -182,16 +182,22 @@ app.get("/api/backtest", async (req, res) => {
     const universeSize = Math.min(80, Math.max(10, parseInt(req.query.universe) || 40));
     const costPct = Math.min(0.01, Math.max(0, parseFloat(req.query.cost) || 0.001));
     const buffer = Math.min(5, Math.max(1, parseInt(req.query.buffer) || 3));
-    const useMom121 = req.query.mom121 === "1";
-    // maxPE / ebitda se aceptan en la query por compatibilidad UI pero el motor
-    // los ignora (fundamentales actuales = look-ahead). Ver warnings en la respuesta.
+    // Spec de producto: ranking mom 12-1 puro (mom121=0 → multi-método research).
+    const useMom121 = req.query.mom121 !== "0";
     const maxPE = req.query.maxpe ? Math.min(200, Math.max(3, parseFloat(req.query.maxpe))) : null;
-    const volTarget = req.query.voltarget ? Math.min(0.4, Math.max(0.05, parseFloat(req.query.voltarget))) : null;
     const useEbitda = req.query.ebitda === "1";
+    // Un solo overlay: portVol por defecto; vol de mercado solo si portvolt=0 y voltarget>0.
     const portVolTarget = req.query.portvolt != null && req.query.portvolt !== ""
       ? (parseFloat(req.query.portvolt) === 0 ? null : Math.min(0.6, Math.max(0.1, parseFloat(req.query.portvolt))))
       : 0.35;
-    const key = `backtest:v2:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${volTarget ?? "x"}:${portVolTarget ?? "x"}`;
+    const volTarget = portVolTarget == null && req.query.voltarget
+      ? Math.min(0.4, Math.max(0.05, parseFloat(req.query.voltarget)))
+      : null;
+    const regimeFilter = req.query.regime === "1";
+    const regimeHysteresis = req.query.regimeHyst != null
+      ? Math.min(0.1, Math.max(0, parseFloat(req.query.regimeHyst)))
+      : 0.02;
+    const key = `backtest:v3:${years}:${topN}:${universeSize}:${costPct}:${buffer}:${useMom121 ? 1 : 0}:${volTarget ?? "x"}:${portVolTarget ?? "x"}:${regimeFilter ? 1 : 0}:${regimeHysteresis}`;
     const cached = getCache(key);
     if (cached) return res.json(cached);
 
@@ -201,7 +207,8 @@ app.get("/api/backtest", async (req, res) => {
     if (!bench || bench.closes.length < 300) throw new Error("No se pudieron obtener datos del benchmark SPY");
 
     const result = await backtest(histories, bench, {
-      topN, years, costPct, buffer, useMom121, maxPE, volTarget, useEbitda, portVolTarget
+      topN, years, costPct, buffer, useMom121, maxPE, volTarget, useEbitda,
+      portVolTarget, regimeFilter, regimeHysteresis
     });
     result.universeUsed = Object.keys(histories).length;
     result.universeMode = "fixed-tickers";
@@ -331,8 +338,9 @@ app.get("/api/backtest-optimize", async (req, res) => {
   try {
     const years = Math.min(10, Math.max(2, parseInt(req.query.years) || 8));
     const universeSize = Math.min(80, Math.max(10, parseInt(req.query.universe) || 40));
-    const useMom121 = req.query.mom121 === "1";
-    const key = `optimize:v2:${years}:${universeSize}:${useMom121 ? 1 : 0}`;
+    const useMom121 = req.query.mom121 !== "0";
+    const portVolTarget = 0.35;
+    const key = `optimize:v3:${years}:${universeSize}:${useMom121 ? 1 : 0}`;
     const cached = getCache(key);
     if (cached) return res.json(cached);
 
@@ -343,7 +351,9 @@ app.get("/api/backtest-optimize", async (req, res) => {
     // Exploración in-sample: no es validación out-of-sample.
     const sweep = [];
     for (let topN = 2; topN <= 10; topN++) {
-      const r = await backtest(histories, bench, { topN, years, costPct: 0.001, buffer: 3, useMom121 });
+      const r = await backtest(histories, bench, {
+        topN, years, costPct: 0.001, buffer: 3, useMom121, portVolTarget
+      });
       sweep.push({
         topN,
         cagr: r.stats.strategy.cagr,
@@ -360,6 +370,8 @@ app.get("/api/backtest-optimize", async (req, res) => {
       universeSize,
       years,
       useMom121,
+      rankingMode: useMom121 ? "mom121" : "multiMethod",
+      portVolTarget,
       maxPE: null,
       note: "Barrido in-sample sobre el mismo periodo; no es validación holdout.",
       universeMode: "fixed-tickers",
