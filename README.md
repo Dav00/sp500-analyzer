@@ -1,3 +1,5 @@
+https://sp500-analyzer.onrender.com/
+
 # 📈 SP500 Analyzer
 
 Aplicación web de **análisis de inversión multi-metodología** para las ~500 acciones del S&P 500, con **backtesting walk-forward** para medir la eficacia real de la metodología y una pantalla específica de **setups de corto plazo (swing)** con su propio backtest.
