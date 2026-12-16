@@ -24,8 +24,8 @@ npm.cmd start        # → http://localhost:3000
 ### 🏆 Ranking (497 valores)
 Analiza todo el S&P 500 y lo ordena por puntuación compuesta (0-100): señal (COMPRAR FUERTE → VENDER FUERTE), logo de la empresa, RSI, retornos a 3/12 meses y volatilidad.
 
-### ⚡ Corto plazo (swing, 2-6 semanas)
-Pantalla de setups con plan de operación completo (entrada, stop −1,5 ATR, objetivo +3 ATR, ratio R/B, gatillos: cruce MACD, rebote en soporte, volumen alcista). Incluye **backtest propio** (10 años, ~18.000 señales) con métricas de % acierto, esperanza por operación tras costes, filtro de régimen (SPY sobre SMA200), cartera de 20 ranuras y diagnóstico de esperanza por tramo de puntuación.
+### ⚡ Corto plazo (swing, 2–6 semanas)
+Escaneo visual en tarjetas: score, etiqueta (Fuerte / Vigilar), escalera stop→entrada→objetivo y gatillos. Al pulsar una tarjeta se abre el **plan** (R/B, barras de factores, pasos). El backtest histórico queda plegado en «Historial del setup» (opcional).
 
 ### 🔍 Análisis de acción
 10 años de historial diario (Yahoo Finance con respaldo de Stooq):
@@ -35,10 +35,10 @@ Pantalla de setups con plan de operación completo (entrada, stop −1,5 ATR, ob
 - **6 escenarios futuros explicados en texto** (caída del mercado, recesión, tipos, inflación, papel en cartera)
 - Niveles operativos, fundamentales (P/E, capitalización, dividendo)
 
-### 🧪 Backtesting mensual (multi-metodología)
-Estrategia walk-forward: cada mes puntúa con datos hasta el cierre de **T** y ejecuta al cierre de **T+1**. Universo **fijo** (primeros N tickers del listado actual; no el ranking de hoy). Buffer de permanencia sobre tenencias previas. Opciones: nº de acciones, comisiones, momentum 12-1, objetivo de volatilidad. Los filtros P/E y EBITDA/Deuda están **desactivados** (fundamentales actuales no son point-in-time). Métricas: CAGR, Sharpe, drawdown, bootstrap del alpha; «explorar N» es un barrido **in-sample**, no holdout.
+### 🧪 Backtesting mensual
+Spec de producto: **ranking momentum 12-1 puro** (el multi-método queda en la pestaña de análisis), **un solo overlay** (vol de cartera, por defecto 35%), señal al cierre de **T** y ejecución en **T+1**. Universo **fijo**. Régimen SPY opcional con histéresis ±2%. P/E/EBITDA desactivados. «Explorar N» = barrido in-sample; `scripts/experiment.mjs` reporta **in-sample vs holdout**.
 
-### 📚 Metodología
+### 📚 Metodología (análisis de acción / ranking UI)
 | Metodología | Peso | Herramientas |
 |---|---|---|
 | Tendencia | 25% | SMA 50/200, golden cross, pendiente |
@@ -60,23 +60,32 @@ sp500-analyzer/
 │   ├── profile.js          # perfil defensivo (beta real) + escenarios
 │   ├── swing.js            # setup de swing (corto plazo)
 │   ├── swingBacktest.js    # backtest específico del setup de swing
-│   ├── backtest.js         # backtest walk-forward mensual (mom 12-1, regimen, vol-target cartera)
+│   ├── backtest.js         # backtest walk-forward (mom 12-1 puro, un overlay, T+1)
 │   ├── data.js             # Yahoo Finance (cookie+crumb) + fallback Stooq y Finnhub
 │   ├── parse-sp500.mjs     # util: genera universe.js desde Wikipedia
 │   └── fetch-domains.mjs   # util: genera domains.js
 ├── scripts/
-│   └── experiment.mjs      # banco de pruebas: compara variantes de estrategia vs SPY
+│   ├── experiment.mjs      # spec a priori + holdout + sensibilidad acotada
+│   └── test-backtest-fixes.mjs
 └── public/                 # dashboard oscuro con Chart.js
 ```
 
 ## Resultados y limitaciones
 
-Tras endurecer el modelo de ejecución (universo fijo, señal T / trade T+1, buffer real, sin P/E/EBITDA look-ahead), **los CAGR publicados antes no son comparables** y hay que re-medir con `scripts/experiment.mjs`.
+Spec a priori: mom 12-1 puro, topN=5, buffer=3, portVol 35%, T+1, universo fijo (primeros 80 tickers; `node scripts/experiment.mjs --universe=80`):
 
-Limitaciones que siguen:
-- **Sesgo de supervivencia**: universo = S&P 500 actual (sin delistados)
-- Sin dividendos / total return completo en todas las series
+| Ventana | Estrategia CAGR / Sharpe / DD | SPY | Alpha |
+|---|---|---|---|
+| In-sample 2016–2022 | 27.1% / 0.87 / −36.9% | 9.6% / 0.40 / −34.1% | +17.4 pp |
+| Hold-out 2023–hoy | 28.8% / 0.79 / −34.4% | 16.5% / 0.94 / −19.0% | +12.4 pp |
+| Full 2016–hoy | 25.3% / 0.75 / −36.9% | 12.0% / 0.56 / −34.1% | +13.3 pp |
+
+En hold-out el alpha CAGR se mantiene, pero el Sharpe queda por debajo de SPY (más volatilidad/DD). Control multi-método en hold-out: alpha **−7.8 pp** (peor que mom 12-1 puro). Los CAGR antiguos (+40%…) **no son comparables**.
+
+Limitaciones:
+- **Sesgo de supervivencia**: universo = S&P 500 actual
+- Sin total return completo (dividendos)
 - Datos Yahoo/Stooq pueden fallar o tener huecos
-- Barridos de parámetros (`experiment.mjs`, explorar N) son in-sample
+- Sensibilidades en `experiment.mjs` no sirven para crownear un ganador
 
 ⚠️ Proyecto educativo de análisis cuantitativo; **no es asesoramiento financiero**.

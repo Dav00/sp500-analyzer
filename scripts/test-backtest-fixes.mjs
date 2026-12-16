@@ -67,9 +67,28 @@ assert(r.stats.executionLagDays === 1, "executionLagDays === 1");
 assert(r.stats.maxPE === null, "maxPE ignorado en stats");
 assert(r.stats.useEbitda === false, "useEbitda ignorado en stats");
 assert(r.stats.fundamentalsFiltersDisabled === true, "flag fundamentalsFiltersDisabled");
+assert(r.stats.rankingMode === "mom121", "ranking mom121 puro");
+assert(r.stats.activeOverlay === "none", "sin overlay en este test");
 assert(Array.isArray(r.warnings) && r.warnings.length >= 2, "warnings presentes");
 assert(r.stats.rebalances > 0, "hubo rebalances");
 assert(r.holdingsLog.length > 0, "holdingsLog no vacío");
+
+// Overlay único: si piden portVol + market vol, solo portVol
+const rOv = await backtest(histories, bench, {
+  topN: 2, years: 8, useMom121: true, portVolTarget: 0.35, volTarget: 0.30, ddBrake: true
+});
+assert(rOv.stats.activeOverlay === "portVol", "prioridad overlay = portVol");
+assert(rOv.stats.volTarget === null, "market vol ignorado si hay portVol");
+assert(rOv.stats.ddBrake === false, "ddBrake ignorado si hay portVol");
+
+// Holdout por startDate/endDate
+const rWin = await backtest(histories, bench, {
+  topN: 2, useMom121: true, startDate: "2018-01-02", endDate: "2020-12-31", portVolTarget: null
+});
+assert(rWin.stats.startDate >= "2018-01-01", "startDate respetado");
+assert(rWin.stats.endDate <= "2020-12-31", "endDate respetado");
+assert(rWin.equityCurve[0].date >= "2018-01-01", "curva empieza en ventana");
+assert(rWin.equityCurve.at(-1).date <= "2020-12-31", "curva termina en ventana");
 
 // T+1: cada ejecución debe ser el día siguiente a signalDate (días hábiles del bench)
 const dateIndex = new Map(bench.dates.map((d, i) => [d, i]));
