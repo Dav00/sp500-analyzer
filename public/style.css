@@ -111,6 +111,8 @@ select, input[type="text"], input[type="number"] {
   background: var(--panel); color: var(--text); border: 1px solid var(--border-strong);
   padding: 7px 10px; border-radius: var(--radius-sm); font-size: 13px; font-family: inherit;
 }
+#bt-maxpe { width: 118px; }
+#ticker-select { min-width: min(100%, 240px); }
 .toolbar label { color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -457,6 +459,8 @@ tr.sector-row.active { background: var(--accent-soft); }
   .swing-ladder-mark::before { margin-bottom: 2px; }
   .toolbar label { width: 100%; justify-content: space-between; }
   .toolbar .btn, .toolbar .btn.primary { width: 100%; }
+  #ticker-select, #tab-analisis .toolbar select { width: 100%; min-width: 0; }
+  #bt-maxpe { width: 132px; }
   .swing-factor { grid-template-columns: 72px 1fr 32px; font-size: 12px; }
   .swing-rr-box .big-rr { font-size: 24px; }
 }
