@@ -1,7 +1,7 @@
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
-import { getHistory, getFundamentals, getMarketCap } from "./lib/data.js";
+import { getHistory, getFundamentals, getMarketCaps } from "./lib/data.js";
 import { analyzeSeries } from "./lib/analysis.js";
 import { profileAnalysis, scenarioText } from "./lib/profile.js";
 import { backtest } from "./lib/backtest.js";
@@ -180,86 +180,98 @@ app.get("/api/ranking", async (req, res) => {
   }
 });
 
+const SECTOR_TTL = 6 * 60 * 60 * 1000;
+let sectorWeightsInflight = null;
+
+async function computeSectorWeights() {
+  const tickers = TICKERS;
+  const caps = await getMarketCaps(tickers);
+  const rows = [];
+  const missing = [];
+  for (const t of tickers) {
+    const marketCap = caps.get(t);
+    if (marketCap == null) {
+      missing.push(t);
+      continue;
+    }
+    rows.push({
+      ticker: t,
+      name: NAMES[t] || t,
+      sector: SECTORS[t] || "Sin sector",
+      marketCap,
+      domain: DOMAINS[t] || null
+    });
+  }
+
+  const totalCap = rows.reduce((s, r) => s + r.marketCap, 0);
+  const bySector = new Map();
+  for (const r of rows) {
+    if (!bySector.has(r.sector)) bySector.set(r.sector, []);
+    bySector.get(r.sector).push(r);
+  }
+
+  const sectors = [...bySector.entries()].map(([sector, list]) => {
+    list.sort((a, b) => b.marketCap - a.marketCap);
+    const marketCap = list.reduce((s, r) => s + r.marketCap, 0);
+    return {
+      sector,
+      marketCap,
+      weight: totalCap > 0 ? marketCap / totalCap : 0,
+      count: list.length,
+      top: list.slice(0, 8).map(r => ({
+        ticker: r.ticker,
+        name: r.name,
+        domain: r.domain,
+        marketCap: r.marketCap,
+        weightInSector: marketCap > 0 ? r.marketCap / marketCap : 0,
+        weightInIndex: totalCap > 0 ? r.marketCap / totalCap : 0
+      })),
+      holdings: list.map(r => ({
+        ticker: r.ticker,
+        name: r.name,
+        domain: r.domain,
+        marketCap: r.marketCap,
+        weightInSector: marketCap > 0 ? r.marketCap / marketCap : 0,
+        weightInIndex: totalCap > 0 ? r.marketCap / totalCap : 0
+      }))
+    };
+  }).sort((a, b) => b.marketCap - a.marketCap);
+
+  return {
+    generated: new Date().toISOString(),
+    universe: tickers.length,
+    covered: rows.length,
+    missing: missing.length,
+    missingTickers: missing.slice(0, 40),
+    totalCap,
+    sectors
+  };
+}
+
+function loadSectorWeightsCached(force = false) {
+  const key = "sector-weights";
+  if (!force) {
+    const cached = getCache(key, SECTOR_TTL);
+    if (cached) return Promise.resolve(cached);
+    if (sectorWeightsInflight) return sectorWeightsInflight;
+  }
+  const pending = computeSectorWeights()
+    .then(out => {
+      setCache(key, out, SECTOR_TTL);
+      return out;
+    })
+    .finally(() => {
+      if (sectorWeightsInflight === pending) sectorWeightsInflight = null;
+    });
+  sectorWeightsInflight = pending;
+  return pending;
+}
+
 // Peso por sector GICS según capitalización de mercado del universo S&P 500
 app.get("/api/sector-weights", async (req, res) => {
   try {
     const force = req.query._ != null;
-    const key = "sector-weights";
-    const SECTOR_TTL = 6 * 60 * 60 * 1000;
-    if (!force) {
-      const cached = getCache(key, SECTOR_TTL);
-      if (cached) return res.json(cached);
-    }
-
-    const tickers = TICKERS;
-    const rows = [];
-    const missing = [];
-    const CONC = 10;
-    let idx = 0;
-    async function worker() {
-      while (idx < tickers.length) {
-        const t = tickers[idx++];
-        try {
-          const marketCap = await getMarketCap(t);
-          rows.push({
-            ticker: t,
-            name: NAMES[t] || t,
-            sector: SECTORS[t] || "Sin sector",
-            marketCap,
-            domain: DOMAINS[t] || null
-          });
-        } catch {
-          missing.push(t);
-        }
-      }
-    }
-    await Promise.all(Array.from({ length: CONC }, worker));
-
-    const totalCap = rows.reduce((s, r) => s + r.marketCap, 0);
-    const bySector = new Map();
-    for (const r of rows) {
-      if (!bySector.has(r.sector)) bySector.set(r.sector, []);
-      bySector.get(r.sector).push(r);
-    }
-
-    const sectors = [...bySector.entries()].map(([sector, list]) => {
-      list.sort((a, b) => b.marketCap - a.marketCap);
-      const marketCap = list.reduce((s, r) => s + r.marketCap, 0);
-      return {
-        sector,
-        marketCap,
-        weight: totalCap > 0 ? marketCap / totalCap : 0,
-        count: list.length,
-        top: list.slice(0, 8).map(r => ({
-          ticker: r.ticker,
-          name: r.name,
-          domain: r.domain,
-          marketCap: r.marketCap,
-          weightInSector: marketCap > 0 ? r.marketCap / marketCap : 0,
-          weightInIndex: totalCap > 0 ? r.marketCap / totalCap : 0
-        })),
-        holdings: list.map(r => ({
-          ticker: r.ticker,
-          name: r.name,
-          domain: r.domain,
-          marketCap: r.marketCap,
-          weightInSector: marketCap > 0 ? r.marketCap / marketCap : 0,
-          weightInIndex: totalCap > 0 ? r.marketCap / totalCap : 0
-        }))
-      };
-    }).sort((a, b) => b.marketCap - a.marketCap);
-
-    const out = {
-      generated: new Date().toISOString(),
-      universe: tickers.length,
-      covered: rows.length,
-      missing: missing.length,
-      missingTickers: missing.slice(0, 40),
-      totalCap,
-      sectors
-    };
-    setCache(key, out, SECTOR_TTL);
-    res.json(out);
+    res.json(await loadSectorWeightsCached(force));
   } catch (e) {
     res.status(502).json({ error: e.message });
   }
@@ -476,4 +488,7 @@ app.get("/api/backtest-optimize", async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`SP500 Analyzer en http://localhost:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`SP500 Analyzer en http://localhost:${PORT}`);
+  loadSectorWeightsCached().catch(err => console.error("[sector-weights]", err.message));
+});

@@ -3,7 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SP500 Analyzer · Análisis multi-metodología y backtesting</title>
+<title>S&amp;P 500 · ranking, análisis y backtest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
@@ -11,19 +14,25 @@
 <body>
 <header>
   <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40" width="40" height="40">
+        <path d="M6 28 L13 22 L18 25 L26 14 L34 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="34" cy="10" r="2.2" fill="currentColor"/>
+      </svg>
+    </div>
     <div>
-      <h1>SP500 Analyzer</h1>
-      <p>Análisis cuantitativo multi-metodología y backtesting · datos de Yahoo Finance / Stooq</p>
+      <h1><span class="brand-sp">S&amp;P</span> <span class="brand-num">500</span></h1>
+      <p>Ranking, análisis de un valor y backtest. Precios de Yahoo Finance y Stooq.</p>
     </div>
   </div>
   <nav>
-    <button class="tab active" data-tab="ranking"> Ranking</button>
-    <button class="tab" data-tab="watchlist"> Mi lista <span id="wl-badge" class="tab-badge" hidden>0</span></button>
-    <button class="tab" data-tab="sectores"> Peso por sector</button>
-    <button class="tab" data-tab="swing"> Corto plazo</button>
-    <button class="tab" data-tab="analisis"> Análisis de acción</button>
-    <button class="tab" data-tab="backtest"> Backtesting</button>
-    <button class="tab" data-tab="metodo"> Metodología</button>
+    <button class="tab active" data-tab="ranking">Ranking</button>
+    <button class="tab" data-tab="watchlist">Mi lista <span id="wl-badge" class="tab-badge" hidden>0</span></button>
+    <button class="tab" data-tab="sectores">Sectores</button>
+    <button class="tab" data-tab="swing">Corto plazo</button>
+    <button class="tab" data-tab="analisis">Análisis</button>
+    <button class="tab" data-tab="backtest">Backtest</button>
+    <button class="tab" data-tab="metodo">Método</button>
   </nav>
 </header>
 
@@ -31,18 +40,18 @@
   <!-- ================= RANKING ================= -->
   <section id="tab-ranking" class="tabpane active">
     <div class="toolbar">
-      <button id="btn-rank-refresh" class="btn primary"> Actualizar ranking</button>
+      <button id="btn-rank-refresh" class="btn primary">Actualizar ranking</button>
       <label class="muted">Sector:
         <select id="rk-sector"><option value="">Todos</option></select>
       </label>
       <label class="muted">Perfil:
         <select id="rk-profile">
           <option value="">Todos</option>
-          <option value="def"> Defensivas (β&lt;0.85)</option>
-          <option value="semi"> Semi-defensivas (0.85-1)</option>
-          <option value="neu"> Neutrales (1-1.15)</option>
-          <option value="cyc"> Semi-cíclicas (1.15-1.4)</option>
-          <option value="agr"> Cíclicas/Agresivas (β&gt;1.4)</option>
+          <option value="def">Defensivas (β &lt; 0.85)</option>
+          <option value="semi">Semi-defensivas (0.85 a 1)</option>
+          <option value="neu">Neutrales (1 a 1.15)</option>
+          <option value="cyc">Semi-cíclicas (1.15 a 1.4)</option>
+          <option value="agr">Cíclicas o agresivas (β &gt; 1.4)</option>
         </select>
       </label>
       <label class="muted">Buscar:
@@ -52,7 +61,7 @@
     </div>
     <div class="cards" id="rank-summary"></div>
     <div class="panel">
-      <h2>Ranking multi-metodología del universo S&P 500</h2>
+      <h2>Ranking del universo</h2>
       <div class="table-scroll">
       <table id="rank-table">
         <thead>
@@ -79,10 +88,9 @@
       <button id="btn-wl-clear-seen" class="btn">Marcar alertas vistas</button>
       <span id="wl-status" class="muted"></span>
     </div>
-    <p class="muted" style="margin:0 0 14px;max-width:78ch">
-      Lista personal en este navegador (localStorage). Puedes registrar <b>acciones</b> y <b>precio de compra</b>
-      para ver P&amp;L no realizado; al cerrar la posición se anota el P&amp;L realizado.
-      «Actualizar precios» también genera alertas de señal, RSI extremo y stop/objetivo.
+    <p class="page-lead">
+      Lista guardada en este navegador. Si anotas acciones y precio de compra, ves el P&amp;L abierto.
+      Al cerrar la posición queda el P&amp;L realizado. Actualizar precios también dispara alertas de señal, RSI y niveles.
     </p>
     <div class="cards" id="wl-summary"></div>
     <div class="panel" id="wl-alerts-panel" style="display:none">
@@ -116,7 +124,7 @@
       </div>
     </div>
     <div class="panel">
-      <h2>Valores en seguimiento</h2>
+      <h2>Valores en la lista</h2>
       <div class="table-scroll">
         <table id="wl-table">
           <thead>
@@ -130,13 +138,13 @@
           <tbody id="wl-tbody"></tbody>
         </table>
       </div>
-      <p id="wl-empty" class="muted" style="display:none;margin:12px 0 0">Aún no hay valores. Añade tickers aquí o desde Análisis / Ranking.</p>
+      <p id="wl-empty" class="muted" style="display:none;margin:12px 0 0">Todavía no hay valores. Añade un ticker aquí, o desde Ranking y Análisis.</p>
     </div>
     <div class="panel" id="wl-realized-panel" style="display:none">
       <div class="swing-plan-head">
         <div>
           <h2 style="margin:0">P&amp;L realizado</h2>
-          <p class="muted" style="margin:4px 0 0">Historial de cierres; puedes borrar una fila o vaciar todo.</p>
+          <p class="muted" style="margin:4px 0 0">Cierres guardados. Puedes borrar una fila o vaciar el historial.</p>
         </div>
         <button type="button" class="btn" id="btn-wl-clear-realized">Vaciar historial</button>
       </div>
@@ -165,9 +173,9 @@
       <button id="btn-sectors-refresh" class="btn primary">Actualizar pesos</button>
       <span id="sectors-status" class="muted"></span>
     </div>
-    <p class="muted" style="margin:0 0 14px;max-width:70ch">
-      Peso de cada sector GICS según la <b>capitalización de mercado</b> de los componentes del universo S&P 500.
-      No es el peso oficial del índice (flotante ajustado), sino la suma de market caps de las empresas listadas.
+    <p class="page-lead">
+      Peso de cada sector GICS por capitalización de las empresas del universo.
+      No es el peso oficial del índice: es la suma de market caps de las compañías listadas.
     </p>
     <div class="cards" id="sectors-summary"></div>
     <div class="grid-2">
@@ -210,8 +218,8 @@
   <section id="tab-swing" class="tabpane">
     <div class="swing-hero">
       <div>
-        <h2 class="swing-hero-title">Setups 2–6 semanas</h2>
-        <p class="swing-hero-sub">Escaneo visual: tendencia + RSI + gatillo + R/B. No es una predicción; es un filtro de probabilidad.</p>
+        <h2 class="swing-hero-title">Setups de 2 a 6 semanas</h2>
+        <p class="swing-hero-sub">Tendencia, RSI, gatillo y relación riesgo/beneficio. Es un filtro, no una predicción.</p>
       </div>
       <div class="swing-hero-actions">
         <button id="btn-swing" class="btn primary">Buscar setups</button>
@@ -223,12 +231,12 @@
       <span><i class="sw-dot strong"></i> Fuerte</span>
       <span><i class="sw-dot watch"></i> Vigilar</span>
       <span><i class="sw-dot neutral"></i> Neutro</span>
-      <span class="muted">Stop −1,5 ATR · Objetivo +3 ATR · R/B ≥ 2 ideal</span>
+      <span class="muted">Stop a 1,5 ATR, objetivo a 3 ATR. R/B de 2 o más es el umbral habitual.</span>
     </div>
 
     <div class="cards" id="swing-summary"></div>
     <div id="swing-grid" class="swing-grid"></div>
-    <p id="swing-empty" class="muted" style="display:none">Pulsa «Buscar setups» para escanear el universo.</p>
+    <p id="swing-empty" class="muted" style="display:none">Pulsa Buscar setups para escanear el universo.</p>
 
     <div class="panel swing-plan" id="swing-detail-panel" style="display:none">
       <div class="swing-plan-head">
@@ -244,7 +252,7 @@
     <details class="panel swing-history">
       <summary>
         <span>Historial del setup</span>
-        <span class="muted">backtest opcional · no hace falta para operar hoy</span>
+        <span class="muted">Backtest opcional. No hace falta para leer el setup de hoy.</span>
       </summary>
       <div class="toolbar" style="margin-top:12px">
         <label>Umbral:
@@ -289,8 +297,8 @@
   <section id="tab-analisis" class="tabpane">
     <div class="toolbar">
       <select id="ticker-select"></select>
-      <button id="btn-analyze" class="btn primary"> Analizar</button>
-      <button id="btn-wl-toggle" class="btn" type="button">★ Mi lista</button>
+      <button id="btn-analyze" class="btn primary">Analizar valor</button>
+      <button id="btn-wl-toggle" class="btn" type="button">Añadir a mi lista</button>
       <label class="muted">Rango de las gráficas:
         <select id="chart-range">
           <option value="63">3 meses</option>
@@ -311,7 +319,7 @@
           <div class="kpi-sub">Confianza: <span id="a-confidence">—</span></div>
         </div>
         <div class="card">
-          <div class="kpi-label">Puntuación compuesta (0-100)</div>
+          <div class="kpi-label">Puntuación, 0 a 100</div>
           <div class="score-ring" id="score-ring">
             <svg viewBox="0 0 120 120">
               <circle cx="60" cy="60" r="52" class="ring-bg"/>
@@ -326,7 +334,7 @@
           <div class="kpi-sub" id="a-returns">—</div>
         </div>
         <div class="card">
-          <div class="kpi-label"> Precio objetivo (analistas)</div>
+          <div class="kpi-label">Precio objetivo de analistas</div>
           <div class="kpi-value" id="a-target-mean" style="font-size:24px">—</div>
           <div class="kpi-sub" id="a-target-upside">—</div>
         </div>
@@ -343,11 +351,11 @@
 
       <div class="grid-2">
         <div class="panel">
-          <h2>Precio, medias y Bandas de Bollinger</h2>
+          <h2>Precio, medias y bandas de Bollinger</h2>
           <div class="chartbox"><canvas id="chart-price"></canvas></div>
         </div>
         <div class="panel">
-          <h2>Niveles operativos: precio, soporte, resistencia y objetivo</h2>
+          <h2>Precio, soporte, resistencia y objetivo</h2>
           <div class="chartbox"><canvas id="chart-levels"></canvas></div>
         </div>
         <div class="panel">
@@ -366,14 +374,14 @@
 
       <div id="profile-section" style="display:none">
         <div class="panel">
-          <h2>Perfil de la acción: ¿es defensiva?</h2>
+          <h2>Perfil frente al mercado</h2>
           <div class="cards" id="profile-cards"></div>
           <div id="profile-desc" class="method-note" style="border-left-color: var(--blue)"></div>
         </div>
         <div class="panel">
-          <h2>¿Cómo se comportaría en el futuro? Escenarios explicados</h2>
+          <h2>Escenarios a partir de la beta</h2>
           <div id="scenarios"></div>
-          <p class="muted" style="margin-top:12px">Los escenarios se derivan de la beta real (regresión sobre el último año de datos diarios), la beta a la baja, la volatilidad y la valoración. Son expectativas estadísticas, no predicciones exactas.</p>
+          <p class="muted" style="margin-top:12px">Salen de la beta del último año, la beta a la baja, la volatilidad y la valoración. Son rangos estadísticos, no un pronóstico.</p>
         </div>
       </div>
 
@@ -384,7 +392,7 @@
           <div id="method-notes" style="margin-top:12px"></div>
         </div>
         <div class="panel">
-          <h2>Fundamental (si está disponible)</h2>
+          <h2>Datos fundamentales</h2>
           <div id="fundamentals"></div>
           <h2 style="margin-top:20px">Indicadores clave</h2>
           <div id="key-indicators"></div>
@@ -422,19 +430,18 @@
       <label>Comisión por cambio: <input id="bt-cost" type="number" step="0.05" min="0" max="1" value="0.1" style="width:70px"> %</label>
       <label>Buffer: <select id="bt-buffer"><option>1</option><option selected>3</option><option>5</option></select></label>
       <label title="Spec de producto: ranking solo por momentum 12-1"><input id="bt-mom121" type="checkbox" checked> Ranking mom 12-1</label>
-      <label class="muted" title="Desactivado: P/E actual no es point-in-time">P/E máx: <input id="bt-maxpe" type="number" min="3" max="200" placeholder="desactivado" style="width:90px" disabled></label>
+      <label class="muted" title="Desactivado: P/E actual no es point-in-time">P/E máx: <input id="bt-maxpe" type="number" min="3" max="200" placeholder="desactivado" disabled></label>
       <label class="muted" title="Desactivado: EBITDA actual no es point-in-time"><input id="bt-ebitda" type="checkbox" disabled> Calidad EBITDA/Deuda </label>
       <label>Objetivo vol. cartera: <input id="bt-portvolt" type="number" step="1" min="10" max="60" value="35" style="width:70px"> % <span class="muted">(0 = off; único overlay)</span></label>
       <label title="SPY vs SMA200 con histéresis ±2%"><input id="bt-regime" type="checkbox"> Régimen SPY</label>
       <input id="bt-voltarget" type="hidden" value="">
-      <button id="btn-backtest" class="btn primary"> Ejecutar backtest</button>
-      <button id="btn-optimize" class="btn"> Explorar N (in-sample)</button>
+      <button id="btn-backtest" class="btn primary">Ejecutar backtest</button>
+      <button id="btn-optimize" class="btn">Explorar N en muestra</button>
       <span id="bt-status" class="muted"></span>
     </div>
-    <p class="muted" style="margin:0.5rem 0 0;font-size:0.85rem">
-      Spec: ranking momentum 12-1 puro · un overlay (vol de cartera) · señal T / trade T+1 · universo fijo.
-      El score multi-método queda en la pestaña de análisis. Régimen opcional con histéresis ±2%.
-      «Explorar N» es in-sample, no holdout.
+    <p class="page-lead">
+      Ranking por momentum 12-1, un overlay de volatilidad de cartera, señal al cierre y ejecución al día siguiente.
+      El universo es fijo. Explorar N usa la misma muestra: no es una validación fuera de muestra.
     </p>
 
     <div id="backtest-content" style="display:none">
@@ -445,7 +452,7 @@
           <div class="kpi-sub" id="bt-cagr">—</div>
         </div>
         <div class="card">
-          <div class="kpi-label">Rentabilidad SPY (benchmark)</div>
+          <div class="kpi-label">Rentabilidad de SPY</div>
           <div class="kpi-value" id="bt-ret-bench">—</div>
           <div class="kpi-sub" id="bt-cagr-bench">—</div>
         </div>
@@ -462,7 +469,7 @@
       </div>
 
       <div class="panel">
-        <h2>Evolución de la cartera multi-metodología vs SPY (compra y mantiene)</h2>
+        <h2>Cartera frente a SPY, compra y mantiene</h2>
         <canvas id="chart-equity" style="max-height:300px"></canvas>
       </div>
 
@@ -484,14 +491,14 @@
     </div>
 
     <div class="panel" id="optimize-panel" style="display:none">
-      <h2> Optimización del nº de acciones en cartera (N = 2…10, con comisiones del 0,1%)</h2>
+      <h2>N de 2 a 10, con comisión del 0,1%</h2>
       <div class="table-scroll">
       <table>
         <thead><tr><th>Nº acciones</th><th>Retorno total</th><th>CAGR</th><th>Sharpe</th><th>Vol anual</th><th>Máx. DD</th><th>CAGR SPY</th><th>Alpha</th></tr></thead>
         <tbody id="opt-tbody"></tbody>
       </table>
       </div>
-      <p class="muted" style="margin-top:10px"> Elegir N por máximo Sharpe en el pasado tiene riesgo de sobreajuste; prioriza la zona de valores estables, no el máximo puntual. La casilla <b>Calidad EBITDA/Deuda</b> pondera el ratio EBITDA (TTM) / deuda total en la selección (ratio ≥ 1 = paga toda su deuda con menos de un año de EBITDA). Como Yahoo solo ofrece el dato TTM actual, se aplica a todo el histórico: es un filtro con ligero sesgo de anticipación, tómalo como indicativo.</p>
+      <p class="muted" style="margin-top:10px">Elegir N por el Sharpe máximo del pasado sobreajusta. Mira la zona estable, no el pico. El filtro EBITDA/deuda usa el dato TTM actual sobre todo el histórico, así que tiene sesgo de anticipación.</p>
     </div>
     </div>
   </section>
@@ -499,36 +506,36 @@
   <!-- ================= METODOLOGIA ================= -->
   <section id="tab-metodo" class="tabpane">
     <div class="panel">
-      <h2>Cómo funciona el análisis multi-metodología</h2>
-      <p>La puntuación de cada acción es la media ponderada de cinco metodologías de análisis, cada una con su propia escala (−100 muy pesimista … +100 muy optimista) y luego normalizada a 0-100:</p>
+      <h2>Cómo se puntúa cada acción</h2>
+      <p>La puntuación es la media ponderada de cinco métodos. Cada uno va de −100 a +100 y el compuesto se normaliza de 0 a 100.</p>
       <div class="table-scroll">
       <table>
         <thead><tr><th>Metodología</th><th>Peso</th><th>Qué analiza</th></tr></thead>
         <tbody>
-          <tr><td> <b>Tendencia</b></td><td>25%</td><td>Cruce SMA50/SMA200 (golden cross), posición del precio vs SMA200 y pendiente de la media.</td></tr>
-          <tr><td> <b>Momentum</b></td><td>25%</td><td>Retornos a 3, 6 y 12 meses y MACD (12, 26, 9). El momentum a 12 meses es uno de las anomalías más documentadas académicamente.</td></tr>
-          <tr><td> <b>Reversión a la media</b></td><td>15%</td><td>RSI (14) y posición del precio dentro de las Bandas de Bollinger (20, 2σ). Detecta sobrecompra/sobreventa.</td></tr>
-          <tr><td> <b>Riesgo / calidad</b></td><td>15%</td><td>Volatilidad anualizada, ATR (14) y proximidad a máximos (drawdown actual). Penaliza activos inestables.</td></tr>
-          <tr><td> <b>Flujo de volumen</b></td><td>20%</td><td>OBV (acumulación/distribución) y sobretensión de volumen direccional respecto a la media de 20 días.</td></tr>
-          <tr><td> <b>Fundamental (informativo)</b></td><td>—</td><td>P/E, capitalización y dividendo vía Yahoo Finance; se muestra como contexto, no entra en el compuesto por disponibilidad limitada.</td></tr>
+          <tr><td><b>Tendencia</b></td><td>25%</td><td>Cruce SMA50/SMA200, precio frente a SMA200 y pendiente de la media.</td></tr>
+          <tr><td><b>Momentum</b></td><td>25%</td><td>Retornos a 3, 6 y 12 meses y MACD (12, 26, 9).</td></tr>
+          <tr><td><b>Reversión a la media</b></td><td>15%</td><td>RSI (14) y posición en las bandas de Bollinger (20, 2σ).</td></tr>
+          <tr><td><b>Riesgo y calidad</b></td><td>15%</td><td>Volatilidad anualizada, ATR (14) y drawdown actual.</td></tr>
+          <tr><td><b>Flujo de volumen</b></td><td>20%</td><td>OBV y volumen direccional frente a la media de 20 días.</td></tr>
+          <tr><td><b>Fundamental</b></td><td>—</td><td>P/E, capitalización y dividendo. Contexto: no entra en el compuesto.</td></tr>
         </tbody>
       </table>
       </div>
-      <p class="muted" style="margin-top:12px"> <b>Aviso:</b> esto es una herramienta educativa de análisis cuantitativo, no asesoramiento financiero personal. Los datos provienen de Yahoo Finance (con respaldo de Stooq) y pueden contener errores.</p>
+      <p class="muted" style="margin-top:12px">Herramienta educativa. No es asesoramiento financiero. Los datos de Yahoo Finance y Stooq pueden tener huecos.</p>
     </div>
     <div class="panel">
-      <h2>Cómo funciona el backtesting</h2>
+      <h2>Cómo se corre el backtest</h2>
       <ul>
-        <li><b>Diseño walk-forward sin sesgo de anticipación (look-ahead):</b> en cada reequilibrio mensual solo se usan precios <i>anteriores</i> a esa fecha para calcular las puntuaciones.</li>
-        <li><b>Estrategia:</b> comprar en igual peso las <span class="accent">N</span> acciones con mayor puntuación y reevaluar cada mes (~21 sesiones).</li>
-        <li><b>Benchmark:</b> SPY (ETF del S&P 500) en compra y mantener.</li>
-        <li><b>Métricas:</b> rentabilidad total, CAGR, volatilidad anualizada, Ratio Sharpe (rf = 2%), máximo drawdown y % de años positivos.</li>
+        <li><b>Walk-forward.</b> En cada reequilibrio mensual solo entran precios anteriores a esa fecha.</li>
+        <li><b>Estrategia.</b> Compra a igual peso las N acciones con mayor puntuación y reevalúa cada mes, unas 21 sesiones.</li>
+        <li><b>Referencia.</b> SPY en compra y mantener.</li>
+        <li><b>Métricas.</b> Rentabilidad total, CAGR, volatilidad anualizada, Sharpe con rf = 2%, máximo drawdown y años positivos.</li>
       </ul>
     </div>
   </section>
 </main>
 
-<footer class="muted">SP500 Analyzer · datos: Yahoo Finance / Stooq / Nasdaq · proyecto educativo, no es asesoramiento financiero</footer>
+<footer class="muted">Datos de Yahoo Finance, Stooq y Nasdaq. Proyecto educativo, no es asesoramiento financiero.</footer>
 
 <script src="app.js"></script>
 </body>

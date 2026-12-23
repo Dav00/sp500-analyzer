@@ -9,7 +9,7 @@ document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", (
   document.querySelectorAll(".tab, .tabpane").forEach(el => el.classList.remove("active"));
   btn.classList.add("active");
   $(`tab-${btn.dataset.tab}`).classList.add("active");
-  if (btn.dataset.tab === "sectores" && !window._sectorsData) loadSectorWeights();
+  if (btn.dataset.tab === "sectores") loadSectorWeights();
   if (btn.dataset.tab === "watchlist") renderWatchlist();
 }));
 
@@ -64,7 +64,7 @@ function wlSyncToggleBtn(ticker) {
   if (!btn) return;
   const on = wlIsWatched(ticker);
   btn.classList.toggle("on", on);
-  btn.textContent = on ? "★ En mi lista" : "☆ Mi lista";
+  btn.textContent = on ? "Quitar de mi lista" : "Añadir a mi lista";
 }
 function wlParsePos(shares, cost) {
   const s = parseFloat(shares);
@@ -232,7 +232,7 @@ async function wlRefreshAlerts() {
     st.textContent = "Lista vacía";
     return;
   }
-  st.innerHTML = `<span class="loading"><span class="spin">⏳</span> Actualizando ${data.items.length} valores…</span>`;
+  st.innerHTML = `<span class="loading"><span class="spin" aria-hidden="true"></span> Actualizando ${data.items.length} valores…</span>`;
   let done = 0, fail = 0;
   const CONC = 3;
   let idx = 0;
@@ -250,7 +250,7 @@ async function wlRefreshAlerts() {
       } catch {
         fail++;
       }
-      st.innerHTML = `<span class="loading"><span class="spin">⏳</span> ${done + fail}/${data.items.length}…</span>`;
+      st.innerHTML = `<span class="loading"><span class="spin" aria-hidden="true"></span> ${done + fail}/${data.items.length}…</span>`;
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONC, data.items.length) }, worker));
@@ -520,9 +520,9 @@ function wlWireUi() {
   });
 }
 
-Chart.defaults.color ="#8a93a8";
-Chart.defaults.borderColor ="rgba(36,44,68,.8)";
-Chart.defaults.font.family ="Segoe UI, system-ui";
+Chart.defaults.color ="#6b675f";
+Chart.defaults.borderColor ="rgba(28,26,22,.12)";
+Chart.defaults.font.family ="IBM Plex Sans, Segoe UI, sans-serif";
 Chart.defaults.animation = false; // renderizado instantaneo (evita lineas a medio dibujar)
 Chart.defaults.locale ="es";     // meses en español en los ejes temporales
 
@@ -555,14 +555,14 @@ function badge(advice) {
   return`<span class="badge ${map[advice] ||"b-hold"}">${advice}</span>`;
 }
 function scoreColor(sc) {
-  return sc >= 58 ?"#2ecc71" : sc >= 42 ?"#f1c40f" :"#e74c3c";
+  return sc >= 58 ?"#1f7a45" : sc >= 42 ?"#9a6700" :"#b42318";
 }
 
 // ============ PESO POR SECTOR ============
 const SECTOR_COLORS = [
-  "#3b82f6", "#22c55e", "#eab308", "#f97316", "#14b8a6",
-  "#64748b", "#ef4444", "#06b6d4", "#a3e635", "#f43f5e",
-  "#84cc16", "#0ea5e9", "#78716c"
+  "#1c1a16", "#3f4a3a", "#1d4f8c", "#6b4c3a", "#4a5560",
+  "#7a5c3a", "#2f5d50", "#5c5346", "#3d4f6f", "#6a5344",
+  "#445044", "#4d463c", "#5a564e"
 ];
 const fmtCap = v => {
   if (v == null) return "—";
@@ -572,20 +572,35 @@ const fmtCap = v => {
   return `$${fmtNum(v, 0)}`;
 };
 
+let sectorsLoad = null;
+
 async function loadSectorWeights(force = false) {
-  const st = $("sectors-status");
-  st.innerHTML = `<span class="loading"><span class="spin">⏳</span> Sumando capitalizaciones del universo (1.ª vez ~1 min)…</span>`;
-  try {
-    const res = await fetch(force ? `/api/sector-weights?_=${Date.now()}` : "/api/sector-weights");
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
-    window._sectorsData = data;
-    const miss = data.missing ? ` · ${data.missing} sin dato` : "";
-    st.textContent = `${data.covered}/${data.universe} con market cap · ${new Date(data.generated).toLocaleTimeString("es-ES")}${miss}`;
-    renderSectorWeights(data);
-  } catch (e) {
-    st.innerHTML = `<span style="color:var(--red)">Error: ${e.message}</span>`;
+  if (!force && window._sectorsData) {
+    renderSectorWeights(window._sectorsData);
+    return window._sectorsData;
   }
+  if (!force && sectorsLoad) return sectorsLoad;
+
+  const st = $("sectors-status");
+  st.innerHTML = `<span class="loading"><span class="spin" aria-hidden="true"></span> Sumando capitalizaciones del universo…</span>`;
+  sectorsLoad = (async () => {
+    try {
+      const res = await fetch(force ? `/api/sector-weights?_=${Date.now()}` : "/api/sector-weights");
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      window._sectorsData = data;
+      const miss = data.missing ? ` · ${data.missing} sin dato` : "";
+      st.textContent = `${data.covered}/${data.universe} con market cap · ${new Date(data.generated).toLocaleTimeString("es-ES")}${miss}`;
+      renderSectorWeights(data);
+      return data;
+    } catch (e) {
+      st.innerHTML = `<span style="color:var(--red)">Error: ${e.message}</span>`;
+      throw e;
+    } finally {
+      sectorsLoad = null;
+    }
+  })();
+  return sectorsLoad;
 }
 
 function renderSectorWeights(data) {
@@ -617,7 +632,7 @@ function renderSectorWeights(data) {
         tooltip: { callbacks: { label: c => `${c.parsed.x.toFixed(1)}% · ${fmtCap(sectors[c.dataIndex].marketCap)}` } }
       },
       scales: {
-        x: { ticks: { callback: v => `${v}%` }, grid: { color: "rgba(36,44,68,.8)" } },
+        x: { ticks: { callback: v => `${v}%` }, grid: { color: "rgba(28,26,22,.08)" } },
         y: { ticks: { font: { size: 11 } }, grid: { display: false } }
       },
       maintainAspectRatio: false,
@@ -685,7 +700,7 @@ $("sector-detail-tbody")?.addEventListener("click", e => {
 // ============ RANKING ============
 async function loadRanking(force = false) {
   const st = $("rank-status");
-  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Analizando universo (puede tardar ~1-2 min la primera vez)…</span>`;
+  st.innerHTML =`<span class="loading"><span class="spin" aria-hidden="true"></span> Analizando universo (puede tardar ~1-2 min la primera vez)…</span>`;
   try {
     const res = await fetch(force ?`/api/ranking?_=${Date.now()}` :"/api/ranking");
     const data = await res.json();
@@ -830,7 +845,7 @@ function factorBar(label, value) {
 async function loadSwing() {
   const st = $("swing-status");
   $("swing-empty").style.display ="none";
-  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Escaneando setups…</span>`;
+  st.innerHTML =`<span class="loading"><span class="spin" aria-hidden="true"></span> Escaneando setups…</span>`;
   try {
     const res = await fetch(`/api/swing?_=${Date.now()}`);
     const d = await res.json();
@@ -918,7 +933,7 @@ $("swing-empty").style.display ="";
 async function runSwingBacktest() {
   $("sbt-content").style.display ="none";
   const st = $("sbt-status");
-  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Simulando historial…</span>`;
+  st.innerHTML =`<span class="loading"><span class="spin" aria-hidden="true"></span> Simulando historial…</span>`;
   try {
     const res = await fetch(`/api/swing-backtest?threshold=${$("sbt-threshold").value}&years=${$("sbt-years").value}&regime=${$("sbt-regime").checked ? 1 : 0}&cost=${($("sbt-cost").value || 0) / 100}&_=${Date.now()}`);
     const d = await res.json();
@@ -937,7 +952,7 @@ async function runSwingBacktest() {
       type:"line",
       data: {
         labels: d.equity.map(p => p.date),
-        datasets: [{ label:"Capital", data: d.equity.map(p => p.value), borderColor:"#3b82f6", borderWidth: 2, pointRadius: 0, tension: .1 }]
+        datasets: [{ label:"Capital", data: d.equity.map(p => p.value), borderColor:"#1c1a16", borderWidth: 1.6, pointRadius: 0, tension: .1 }]
       },
       options: {
         elements: { point: { radius: 0 } },
@@ -986,7 +1001,7 @@ async function initTickerSelect() {
 async function analyze(ticker) {
   $("analysis-content").style.display ="none";
   const st = $("analysis-status");
-  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Descargando 10 años de historial y calculando todas las metodologías…</span>`;
+  st.innerHTML =`<span class="loading"><span class="spin" aria-hidden="true"></span> Descargando 10 años de historial y calculando los cinco métodos…</span>`;
   try {
     const res = await fetch(`/api/analysis/${ticker}?_=${Date.now()}`);
     const d = await res.json();
@@ -1023,33 +1038,33 @@ function renderCharts(a, n) {
   };
 
   mk("chart-price", [
-    { label:"Precio", data: S(a.chart.price), borderColor:"#4aa3ff", borderWidth: 1.8, pointRadius: 0, tension: .1, fill: false },
-    { label:"SMA50", data: S(a.chart.sma50), borderColor:"#f1c40f", pointRadius: 0, borderWidth: 1.2 },
-    { label:"SMA200", data: S(a.chart.sma200), borderColor:"#e67e22", pointRadius: 0, borderWidth: 1.2 },
-    { label:"Boll +", data: S(a.chart.bollUpper), borderColor:"rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 },
-    { label:"Boll -", data: S(a.chart.bollLower), borderColor:"rgba(124,92,255,.5)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 }
+    { label:"Precio", data: S(a.chart.price), borderColor:"#1c1a16", borderWidth: 1.6, pointRadius: 0, tension: .1, fill: false },
+    { label:"SMA50", data: S(a.chart.sma50), borderColor:"#9a6700", pointRadius: 0, borderWidth: 1.2 },
+    { label:"SMA200", data: S(a.chart.sma200), borderColor:"#6b4c3a", pointRadius: 0, borderWidth: 1.2 },
+    { label:"Boll +", data: S(a.chart.bollUpper), borderColor:"rgba(28,26,22,.28)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 },
+    { label:"Boll -", data: S(a.chart.bollLower), borderColor:"rgba(28,26,22,.28)", pointRadius: 0, borderDash: [4, 4], borderWidth: 1 }
   ]);
 
   // Niveles operativos: solo precio, soporte, resistencia y objetivo
   mk("chart-levels", [
-    { label:"Precio", data: S(a.chart.price), borderColor:"#4aa3ff", borderWidth: 2, pointRadius: 0, tension: .1, fill: false },
-    { label:`Resistencia ($${fmtNum(a.indicators.resistance)})`, data: dates.map(() => a.indicators.resistance), borderColor:"rgba(231,76,60,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
-    { label:`Soporte ($${fmtNum(a.indicators.support)})`, data: dates.map(() => a.indicators.support), borderColor:"rgba(46,204,113,.95)", borderDash: [8, 5], borderWidth: 1.8, pointRadius: 0 },
-    { label:`Objetivo ($${fmtNum(a.indicators.target)})`, data: dates.map(() => a.indicators.target), borderColor:"rgba(241,196,15,.95)", borderDash: [3, 4], borderWidth: 1.6, pointRadius: 0 }
+    { label:"Precio", data: S(a.chart.price), borderColor:"#1c1a16", borderWidth: 1.6, pointRadius: 0, tension: .1, fill: false },
+    { label:`Resistencia ($${fmtNum(a.indicators.resistance)})`, data: dates.map(() => a.indicators.resistance), borderColor:"#b42318", borderDash: [8, 5], borderWidth: 1.4, pointRadius: 0 },
+    { label:`Soporte ($${fmtNum(a.indicators.support)})`, data: dates.map(() => a.indicators.support), borderColor:"#1f7a45", borderDash: [8, 5], borderWidth: 1.4, pointRadius: 0 },
+    { label:`Objetivo ($${fmtNum(a.indicators.target)})`, data: dates.map(() => a.indicators.target), borderColor:"#9a6700", borderDash: [3, 4], borderWidth: 1.4, pointRadius: 0 }
   ]);
 
   mk("chart-rsi", [
-    { label:"RSI", data: S(a.chart.rsi), borderColor:"#7c5cff", pointRadius: 0, borderWidth: 1.6 }
-  ], { y: { min: 0, max: 100, grid: { color: c => c.tick.value === 70 || c.tick.value === 30 ?"rgba(231,76,60,.35)" :"rgba(36,44,68,.8)" } } });
+    { label:"RSI", data: S(a.chart.rsi), borderColor:"#1d4f8c", pointRadius: 0, borderWidth: 1.5 }
+  ], { y: { min: 0, max: 100, grid: { color: c => c.tick.value === 70 || c.tick.value === 30 ?"rgba(180,35,24,.28)" :"rgba(28,26,22,.08)" } } });
 
   mk("chart-macd", [
-    { label:"MACD", data: S(a.chart.macdLine), borderColor:"#4aa3ff", pointRadius: 0, borderWidth: 1.4 },
-    { label:"Señal", data: S(a.chart.macdSignal), borderColor:"#f1c40f", pointRadius: 0, borderWidth: 1.4 },
-    { label:"Histograma", data: S(a.chart.macdHist), borderColor:"rgba(124,92,255,.6)", backgroundColor:"rgba(124,92,255,.15)", pointRadius: 0, borderWidth: 0 }
+    { label:"MACD", data: S(a.chart.macdLine), borderColor:"#1c1a16", pointRadius: 0, borderWidth: 1.4 },
+    { label:"Señal", data: S(a.chart.macdSignal), borderColor:"#9a6700", pointRadius: 0, borderWidth: 1.4 },
+    { label:"Histograma", data: S(a.chart.macdHist), borderColor:"rgba(29,79,140,.55)", backgroundColor:"rgba(29,79,140,.12)", pointRadius: 0, borderWidth: 0 }
   ]);
 
   mk("chart-volume", [
-    { label:"Volumen", data: S(a.chart.volumes), backgroundColor:"rgba(74,163,255,.35)", borderColor:"rgba(74,163,255,.6)", pointRadius: 0, borderWidth: 1 }
+    { label:"Volumen", data: S(a.chart.volumes), backgroundColor:"rgba(28,26,22,.18)", borderColor:"rgba(28,26,22,.28)", pointRadius: 0, borderWidth: 1 }
   ], { yCompact: true, labelFmt: c =>`Volumen: ${compact(c.parsed.y)}` });
 }
 
@@ -1081,7 +1096,7 @@ function renderAnalysis(d) {
   }
 
   $("a-advice").textContent = a.advice;
-  $("a-advice").style.background = a.score >= 58 ?"rgba(46,204,113,.12)" : a.score >= 42 ?"rgba(241,196,15,.1)" :"rgba(231,76,60,.12)";
+  $("a-advice").style.background = a.score >= 58 ?"rgba(31,122,69,.1)" : a.score >= 42 ?"rgba(154,103,0,.12)" :"rgba(180,35,24,.1)";
   $("a-advice").style.color = scoreColor(a.score);
   $("a-confidence").textContent =`${a.confidence}%`;
   $("a-score").textContent = a.score.toFixed(1);
@@ -1122,7 +1137,7 @@ function renderAnalysis(d) {
       labels: entries.map(([k]) => names[k]),
       datasets: [{
         data: entries.map(([, m]) => m.score),
-        backgroundColor: entries.map(([, m]) => m.score > 0 ?"rgba(46,204,113,.6)" :"rgba(231,76,60,.6)"),
+        backgroundColor: entries.map(([, m]) => m.score > 0 ?"rgba(31,122,69,.7)" :"rgba(180,35,24,.7)"),
         borderRadius: 6
       }]
     },
@@ -1189,7 +1204,7 @@ const btParams = () =>`years=${$("bt-years").value}&topn=${$("bt-topn").value}&u
 async function runBacktest() {
   $("backtest-content").style.display ="none";
   const st = $("bt-status");
-  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Ejecutando backtesting walk-forward… esto puede tardar varios minutos la primera vez.</span>`;
+  st.innerHTML =`<span class="loading"><span class="spin" aria-hidden="true"></span> Ejecutando el backtest walk-forward. La primera vez puede tardar varios minutos.</span>`;
   try {
     const res = await fetch(`/api/backtest?${btParams()}&_=${Date.now()}`);
     const d = await res.json();
@@ -1212,7 +1227,7 @@ async function runBacktest() {
 async function runOptimize() {
   $("optimize-panel").style.display ="";
   const st = $("bt-status");
-  st.innerHTML =`<span class="loading"><span class="spin">⏳</span> Probando N = 2…10 con comisiones del 0,1%…</span>`;
+  st.innerHTML =`<span class="loading"><span class="spin" aria-hidden="true"></span> Probando N = 2…10 con comisiones del 0,1%…</span>`;
   try {
     const res = await fetch(`/api/backtest-optimize?${btParams()}&_=${Date.now()}`);
     const d = await res.json();
@@ -1252,14 +1267,14 @@ function renderBacktest(d) {
     data: {
       labels: d.equityCurve.map(p => p.date),
       datasets: [
-        { label:"Estrategia multi-metodología", data: d.equityCurve.map(p => p.strategy), borderColor:"#7c5cff", borderWidth: 2, pointRadius: 0, tension: .1 },
-        { label:"SPY (compra y mantiene)", data: d.equityCurve.map(p => p.benchmark), borderColor:"#4aa3ff", borderWidth: 1.8, pointRadius: 0, borderDash: [6, 4], tension: .1 }
+        { label:"Estrategia", data: d.equityCurve.map(p => p.strategy), borderColor:"#1c1a16", borderWidth: 1.7, pointRadius: 0, tension: .1 },
+        { label:"SPY (compra y mantiene)", data: d.equityCurve.map(p => p.benchmark), borderColor:"#1d4f8c", borderWidth: 1.5, pointRadius: 0, borderDash: [6, 4], tension: .1 }
       ]
     },
     options: {
       interaction: { mode:"index", intersect: false },
       elements: { point: { radius: 0 } },
-      scales: { x: timeScale(), y: { grid: { color:"rgba(36,44,68,.8)" } } },
+      scales: { x: timeScale(), y: { grid: { color:"rgba(28,26,22,.08)" } } },
       plugins: { legend: { display: true }, tooltip: { callbacks: { title: items => esDateFull(items[0].label), label: c =>`${c.dataset.label}: ${(c.parsed.y * 100).toFixed(0)}%` } } },
       maintainAspectRatio: false
     }
@@ -1301,4 +1316,5 @@ $("btn-optimize").addEventListener("click", runOptimize);
   await initTickerSelect();
   $("ticker-select")?.addEventListener("change", () => wlSyncToggleBtn($("ticker-select").value));
   loadRanking();
+  loadSectorWeights().catch(() => {});
 })();
